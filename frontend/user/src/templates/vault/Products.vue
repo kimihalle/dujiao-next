@@ -34,12 +34,49 @@
 
       <!-- 商品区 -->
       <section>
-        <div v-if="loading" class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(228px,1fr))]">
+        <div class="mb-4 flex justify-end">
+          <div class="inline-flex items-center rounded-[10px] border bg-card p-0.5 shadow-xs" role="group" :aria-label="t('vault.productViewLabel')">
+            <button
+              type="button"
+              class="inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-xs font-semibold transition-colors"
+              :class="viewMode === 'grid' ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'"
+              :aria-pressed="viewMode === 'grid'"
+              @click="setViewMode('grid')"
+            >
+              <LayoutGrid class="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{{ t('vault.viewCards') }}</span>
+            </button>
+            <button
+              type="button"
+              class="inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-xs font-semibold transition-colors"
+              :class="viewMode === 'list' ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'"
+              :aria-pressed="viewMode === 'list'"
+              @click="setViewMode('list')"
+            >
+              <List class="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{{ t('vault.viewList') }}</span>
+            </button>
+          </div>
+        </div>
+
+        <div v-if="loading && viewMode === 'grid'" class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(228px,1fr))]">
           <div v-for="i in 9" :key="i" class="h-[280px] rounded-lg border bg-card"></div>
+        </div>
+        <div v-else-if="loading" class="space-y-2.5">
+          <div v-for="i in 8" :key="i" class="h-[76px] rounded-lg border bg-card"></div>
         </div>
 
         <template v-else-if="products.length">
-          <div class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(228px,1fr))]">
+          <div v-if="viewMode === 'list'" class="space-y-2.5">
+            <VaultProductListItem
+              v-for="(product, idx) in products"
+              :key="product.id"
+              :product="product"
+              :index="idx"
+              @quick-buy="openQuickBuy"
+            />
+          </div>
+          <div v-else class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(228px,1fr))]">
             <VaultProductCard
               v-for="(product, idx) in products"
               :key="product.id"
@@ -83,19 +120,22 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ChevronLeft, ChevronRight, PackageOpen, Search, SearchX, X } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, LayoutGrid, List, PackageOpen, Search, SearchX, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { useProductList } from '../../composables/useProductList'
 import { usePageSeo } from '../../composables/usePageSeo'
 import { useLocalized } from '../../composables/useProduct'
+import { useVaultProductViewMode } from '../../composables/useVaultProductViewMode'
 import type { PublicCategory } from '../../utils/category'
 import VaultProductCard from './components/VaultProductCard.vue'
+import VaultProductListItem from './components/VaultProductListItem.vue'
 import VaultCategorySidebar from './components/VaultCategorySidebar.vue'
 import ProductQuickBuy from '../../components/ProductQuickBuy.vue'
 
 const { t } = useI18n()
 const route = useRoute()
 const { getLocalizedText } = useLocalized()
+const { viewMode, setViewMode } = useVaultProductViewMode()
 
 const quickBuyProduct = ref<any>(null)
 const quickBuyVisible = ref(false)

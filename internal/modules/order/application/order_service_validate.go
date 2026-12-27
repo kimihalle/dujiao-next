@@ -297,6 +297,7 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 			WholesaleDiscount:            money.FromDecimal(wholesaleDiscount),
 			PromotionID:                  promotionID,
 			FulfillmentType:              fulfillmentType,
+			BlockTXTDownload:             product.BlockTXTDownload,
 			ManualFormSchemaSnapshotJSON: manualSchemaSnapshot,
 			ManualFormSubmissionJSON:     manualSubmission,
 			InstructionsJSON:             product.InstructionsJSON,

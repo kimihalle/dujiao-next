@@ -19,6 +19,11 @@ export function useOrderDetail() {
   const loading = ref(true)
   const order = ref<any>(null)
   const fulfillmentDownloading = ref(false)
+  const orderPollIntervalMs = 5000
+  const pollableStatuses = new Set(['pending_payment', 'paid', 'fulfilling', 'partially_delivered'])
+  let pollTimer: ReturnType<typeof setTimeout> | null = null
+  let activeRequest: Promise<void> | null = null
+  let disposed = false
 
   const helpers = useOrderDisplayHelpers(order)
 
@@ -39,19 +44,51 @@ export function useOrderDetail() {
     }
   }
 
-  const loadOrder = async () => {
-    loading.value = true
+  const orderNeedsPolling = (value: any): boolean => {
+    if (!value || typeof value !== 'object') return false
+    if (value.delivery_pending || value.fulfillment?.delivery_pending) return true
+    if (pollableStatuses.has(String(value.status || '').trim())) return true
+    return Array.isArray(value.children) && value.children.some(orderNeedsPolling)
+  }
+
+  const stopOrderPolling = () => {
+    if (pollTimer !== null) clearTimeout(pollTimer)
+    pollTimer = null
+  }
+
+  const scheduleOrderPolling = () => {
+    stopOrderPolling()
+    if (disposed || !orderNeedsPolling(order.value)) return
+    pollTimer = setTimeout(() => {
+      pollTimer = null
+      void loadOrder(true)
+    }, orderPollIntervalMs)
+  }
+
+  const loadOrder = async (silent = false): Promise<void> => {
+    if (activeRequest) return activeRequest
+    if (!silent) loading.value = true
+
+    const request = (async () => {
+      try {
+        const response = await userOrderAPI.detail(String(route.params.order_no || '').trim())
+        order.value = response.data.data
+      } catch {
+        // Background refresh failures should not blank an order already on screen.
+        if (!silent) order.value = null
+      }
+    })()
+    activeRequest = request
     try {
-      const response = await userOrderAPI.detail(String(route.params.order_no || '').trim())
-      order.value = response.data.data
-    } catch (error) {
-      order.value = null
+      await request
     } finally {
+      if (activeRequest === request) activeRequest = null
       loading.value = false
+      scheduleOrderPolling()
     }
   }
 
-  const debouncedLoadOrder = debounceAsync(loadOrder, 300)
+  const debouncedLoadOrder = debounceAsync(() => loadOrder(), 300)
 
   const cancelOrder = async () => {
     if (!order.value) return
@@ -80,6 +117,8 @@ export function useOrderDetail() {
   })
 
   onUnmounted(() => {
+    disposed = true
+    stopOrderPolling()
     debouncedLoadOrder.cancel()
   })
 

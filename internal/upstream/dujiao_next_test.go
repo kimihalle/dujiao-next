@@ -199,6 +199,57 @@ func TestDownloadImageRestrictsHostAndSize(t *testing.T) {
 	}
 }
 
+func TestLoginCartCompatibleRequestSignsCanonicalAndLegacyHeaders(t *testing.T) {
+	disableRequestPacing(t)
+
+	wantUpdatedAfter := time.Date(2026, 9, 1, 8, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
+	var gotErr error
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/upstream/products" {
+			t.Errorf("unexpected request path: %s", r.URL.Path)
+		}
+		if got := r.URL.Query().Get("updated_after"); got != wantUpdatedAfter.Format(time.RFC3339) {
+			t.Errorf("updated_after = %q, want %q", got, wantUpdatedAfter.Format(time.RFC3339))
+		}
+
+		timestampText := r.Header.Get(HeaderLoginCartTimestamp)
+		if timestampText == "" {
+			t.Error("missing canonical Login-Cart timestamp header")
+		}
+		if r.Header.Get(HeaderLoginCartApiKey) != "login-cart-key" || r.Header.Get(HeaderApiKey) != "login-cart-key" {
+			t.Error("canonical and legacy API key headers should both be sent")
+		}
+		if r.Header.Get(HeaderLoginCartTimestamp) != r.Header.Get(HeaderTimestamp) {
+			t.Error("canonical and legacy timestamp headers differ")
+		}
+		if r.Header.Get(HeaderLoginCartSignature) != r.Header.Get(HeaderSignature) {
+			t.Error("canonical and legacy signature headers differ")
+		}
+		timestamp, err := ParseTimestamp(timestampText)
+		if err != nil {
+			t.Errorf("parse timestamp: %v", err)
+		}
+		wantSignature := Sign("login-cart-secret", http.MethodGet, r.URL.Path, timestamp, nil)
+		if got := r.Header.Get(HeaderLoginCartSignature); got != wantSignature {
+			t.Errorf("signature = %q, want %q", got, wantSignature)
+		}
+		_, gotErr = w.Write([]byte(`{"ok":true,"items":[],"total":0,"page":1,"page_size":50}`))
+	}))
+	defer server.Close()
+
+	adapter := NewDujiaoNextAdapter(&siteconnectiondomain.Connection{
+		BaseURL: server.URL, ApiKey: "login-cart-key", ApiSecret: "login-cart-secret",
+	}, t.TempDir())
+	if _, err := adapter.ListProducts(context.Background(), ListProductsOpts{
+		Page: 1, PageSize: 50, UpdatedAfter: &wantUpdatedAfter, IncludeInactive: true,
+	}); err != nil {
+		t.Fatalf("Login-Cart compatible product request failed: %v", err)
+	}
+	if gotErr != nil {
+		t.Fatalf("write response: %v", gotErr)
+	}
+}
+
 func TestCategoryFilterCapabilityAndListProductsQuery(t *testing.T) {
 	disableRequestPacing(t)
 

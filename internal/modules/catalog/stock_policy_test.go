@@ -62,6 +62,9 @@ func TestStockQuantityAndMasking(t *testing.T) {
 	if got := StockQuantity(constants.FulfillmentTypeAuto, 9, 4); got != 9 {
 		t.Fatalf("auto quantity want 9 got %d", got)
 	}
+	if got := StockQuantity(constants.FulfillmentTypeUpstream, 139, 0); got != 139 {
+		t.Fatalf("upstream quantity want 139 got %d", got)
+	}
 	if got := StockQuantity(constants.FulfillmentTypeManual, 9, 4); got != 4 {
 		t.Fatalf("manual quantity want 4 got %d", got)
 	}

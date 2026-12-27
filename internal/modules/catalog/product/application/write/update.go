@@ -107,6 +107,9 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		fulfillmentType = constants.FulfillmentTypeUpstream
 	}
 	product.FulfillmentType = fulfillmentType
+	if input.BlockTXTDownload != nil {
+		product.BlockTXTDownload = *input.BlockTXTDownload
+	}
 	if fulfillmentType == constants.FulfillmentTypeManual {
 		normalizedSchemaJSON, err := manualform.NormalizeSchema(jsonmap.JSON(input.ManualFormSchemaJSON))
 		if err != nil {

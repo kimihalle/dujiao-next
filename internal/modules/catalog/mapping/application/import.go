@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dujiao-next/internal/htmltext"
 	mappingcontract "github.com/dujiao-next/internal/modules/catalog/mapping/contract"
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
@@ -52,6 +53,243 @@ func (s *Service) ImportUpstreamProduct(connectionID uint, upstreamProductID uin
 // ImportUpstreamProductWithAutoCategory 从上游导入商品，并按上游分类自动创建/匹配本地分类。
 func (s *Service) ImportUpstreamProductWithAutoCategory(connectionID uint, upstreamProductID uint, categoryID uint, slug string, autoCreateCategory bool) (*mappingdomain.Mapping, error) {
 	return s.importUpstreamProduct(connectionID, upstreamProductID, categoryID, slug, autoCreateCategory, nil)
+}
+
+// ImportUpstreamProductByRef imports a product whose provider identifier is a string.
+// Exchange rate and markup are supplied by the admin console and validated here before
+// they are used to calculate the local selling price.
+func (s *Service) ImportUpstreamProductByRef(connectionID uint, productRef string, categoryID uint, slug string, exchangeRate, markupPercent float64, blockTXTDownload bool) (*mappingdomain.Mapping, error) {
+	productRef = strings.TrimSpace(productRef)
+	rate := decimal.NewFromFloat(exchangeRate)
+	markup := decimal.NewFromFloat(markupPercent)
+	if connectionID == 0 || productRef == "" || !rate.GreaterThan(decimal.Zero) || markup.IsNegative() {
+		return nil, mappingcontract.ErrUpstreamProductNotFound
+	}
+	conn, err := s.connections.GetByID(connectionID)
+	if err != nil {
+		return nil, err
+	}
+	if conn == nil {
+		return nil, siteconnectioncontract.ErrNotFound
+	}
+	adapter, err := s.connections.GetAdapter(conn)
+	if err != nil {
+		return nil, err
+	}
+	refAdapter, ok := adapter.(upstream.ProductRefAdapter)
+	if !ok {
+		return nil, mappingcontract.ErrUpstreamProductNotFound
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	upProduct, err := refAdapter.GetProductByRef(ctx, productRef)
+	if err != nil || upProduct == nil || !upProduct.IsActive {
+		if err != nil && !errors.Is(err, upstream.ErrUpstreamProductDeleted) && !errors.Is(err, upstream.ErrUpstreamProductUnavailable) {
+			return nil, fmt.Errorf("fetch upstream product: %w", err)
+		}
+		return nil, mappingcontract.ErrUpstreamProductNotFound
+	}
+	if upProduct.ExternalRef != productRef {
+		return nil, mappingcontract.ErrUpstreamProductNotFound
+	}
+	if err := s.ensureNoMapping(connectionID, upProduct.ID); err != nil {
+		return nil, err
+	}
+	// Use the admin console's current conversion settings, without changing the
+	// connection-wide pricing configuration for other imported suppliers.
+	connForImport := *conn
+	connForImport.ExchangeRate = rate
+	connForImport.PriceMarkupPercent = markup
+	if adopted, handled, adoptErr := s.adoptLegacyFastAccsProduct(connectionID, &connForImport, adapter, upProduct, categoryID, slug, blockTXTDownload); handled {
+		return adopted, adoptErr
+	}
+	return s.importUpstreamProductDataWithOptions(connectionID, &connForImport, adapter, upProduct, categoryID, slug, false, nil, blockTXTDownload, constants.ProductPurchaseGuest, true)
+}
+
+type productBySlugReader interface {
+	GetBySlug(slug string, onlyActive bool) (*productdomain.Product, error)
+}
+
+// adoptLegacyFastAccsProduct upgrades products published by the old console
+// (manual fulfillment, zero stock) in place, so existing listings become mapped
+// and stock-aware instead of leaving duplicate dead products in the storefront.
+func (s *Service) adoptLegacyFastAccsProduct(connectionID uint, conn *siteconnectiondomain.Connection, adapter upstream.Adapter, upProduct *upstream.UpstreamProduct, categoryID uint, slug string, blockTXTDownload bool) (*mappingdomain.Mapping, bool, error) {
+	reader, ok := s.products.(productBySlugReader)
+	if !ok {
+		return nil, false, nil
+	}
+
+	// The first publisher used fast-accs-<product id>; the newer console uses
+	// digital-<product id>. Resolve both so republishing upgrades the existing
+	// stockless listing instead of creating a duplicate unmapped product.
+	candidates := []string{strings.TrimSpace(slug), fastAccsLegacySlug(upProduct.ExternalRef)}
+	var localProduct *productdomain.Product
+	for _, candidate := range candidates {
+		if candidate == "" {
+			continue
+		}
+		found, err := reader.GetBySlug(candidate, false)
+		if err != nil {
+			return nil, true, err
+		}
+		if found != nil {
+			localProduct = found
+			break
+		}
+	}
+	if localProduct == nil {
+		return nil, false, nil
+	}
+	if !hasLegacyFastAccsMetadata(localProduct) {
+		return nil, true, productcontract.ErrSlugExists
+	}
+	if localProduct.IsMapped || localProduct.FulfillmentType != constants.FulfillmentTypeManual ||
+		(!sameLocalizedTitle(localProduct.TitleJSON, upProduct.Title) && !hasLegacyFastAccsProductRef(localProduct, upProduct.ExternalRef)) {
+		return nil, true, productcontract.ErrSlugExists
+	}
+	if err := productdomain.ValidateCategoryAssignment(s.categories, categoryID, localProduct.CategoryID, productcontract.ErrProductCategoryInvalid); err != nil {
+		return nil, true, err
+	}
+	localSKUs, err := s.skus.ListByProduct(localProduct.ID, false)
+	if err != nil {
+		return nil, true, err
+	}
+	if len(localSKUs) > 1 {
+		return nil, true, productcontract.ErrSlugExists
+	}
+	if len(upProduct.SKUs) != 1 {
+		return nil, true, mappingcontract.ErrUpstreamProductNotFound
+	}
+
+	upSKU := upProduct.SKUs[0]
+	skuPrice, err := decimal.NewFromString(upSKU.PriceAmount)
+	if err != nil || !skuPrice.GreaterThan(decimal.Zero) {
+		return nil, true, mappingcontract.ErrUpstreamProductNotFound
+	}
+	localPrice := CalculateLocalPrice(skuPrice, conn.ExchangeRate, conn.PriceMarkupPercent, conn.PriceRoundingMode)
+	if !localPrice.GreaterThan(decimal.Zero) {
+		return nil, true, mappingcontract.ErrUpstreamProductNotFound
+	}
+	localProduct.CategoryID = categoryID
+	localProduct.TitleJSON = jsonmap.JSON(htmltext.StripMapToPlainTextWithoutEmoji(map[string]interface{}(upProduct.Title)))
+	localProduct.DescriptionJSON = upProduct.Description
+	localProduct.ContentJSON = upProduct.Content
+	localProduct.PriceAmount = money.FromDecimal(localPrice.Round(2))
+	localProduct.CostPriceAmount = money.FromDecimal(convertCurrency(skuPrice, conn.ExchangeRate).Round(2))
+	localProduct.Tags = jsonslice.Strings(upProduct.Tags)
+	localProduct.PurchaseType = constants.ProductPurchaseGuest
+	localProduct.FulfillmentType = constants.FulfillmentTypeUpstream
+	localProduct.BlockTXTDownload = blockTXTDownload
+	localProduct.ManualStockTotal = 0
+	localProduct.IsMapped = true
+	localProduct.IsActive = true
+	if len(upProduct.Images) > 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		localProduct.Images = jsonslice.Strings(s.downloadImages(ctx, adapter, upProduct.Images))
+		cancel()
+	} else if len(localProduct.Images) == 0 {
+		localProduct.Images = jsonslice.Strings(upProduct.Images)
+	}
+
+	var localSKU productdomain.ProductSKU
+	if len(localSKUs) == 1 {
+		localSKU = localSKUs[0]
+		localSKU.SKUCode = upSKU.SKUCode
+		localSKU.SpecValuesJSON = upSKU.SpecValues
+		localSKU.PriceAmount = money.FromDecimal(localPrice.Round(2))
+		localSKU.CostPriceAmount = money.FromDecimal(convertCurrency(skuPrice, conn.ExchangeRate).Round(2))
+		localSKU.IsActive = upSKU.IsActive
+	} else {
+		localSKU = productdomain.ProductSKU{
+			ProductID: localProduct.ID, SKUCode: upSKU.SKUCode, SpecValuesJSON: upSKU.SpecValues,
+			PriceAmount:     money.FromDecimal(localPrice.Round(2)),
+			CostPriceAmount: money.FromDecimal(convertCurrency(skuPrice, conn.ExchangeRate).Round(2)),
+			IsActive:        upSKU.IsActive,
+		}
+	}
+
+	now := time.Now()
+	mapping := &mappingdomain.Mapping{
+		ConnectionID: connectionID, LocalProductID: localProduct.ID, UpstreamProductID: upProduct.ID,
+		UpstreamCategoryID: upProduct.CategoryID, UpstreamFulfillmentType: constants.FulfillmentTypeAuto,
+		IsActive: true, LastSyncedAt: &now,
+	}
+	if err := s.transactions.WithinTransaction(func(repos mappingcontract.ImportRepositories) error {
+		if err := repos.Products.Update(localProduct); err != nil {
+			return err
+		}
+		if localSKU.ID == 0 {
+			if err := repos.SKUs.Create(&localSKU); err != nil {
+				return err
+			}
+		} else if err := repos.SKUs.Update(&localSKU); err != nil {
+			return err
+		}
+		if err := repos.Mappings.Create(mapping); err != nil {
+			return err
+		}
+		return repos.SKUMappings.Create(&mappingdomain.SKUMapping{
+			ProductMappingID: mapping.ID, LocalSKUID: localSKU.ID, UpstreamSKUID: upSKU.ID,
+			UpstreamSKURef: upSKU.ExternalRef, UpstreamPrice: money.FromDecimal(skuPrice.Round(2)),
+			UpstreamStock: upSKU.StockQuantity, UpstreamIsActive: upSKU.IsActive, StockSyncedAt: &now,
+		})
+	}); err != nil {
+		return nil, true, err
+	}
+	return mapping, true, nil
+}
+
+var fastAccsSlugSeparators = regexp.MustCompile(`[^a-z0-9]+`)
+
+func fastAccsLegacySlug(productRef string) string {
+	ref := strings.ToLower(strings.TrimSpace(productRef))
+	ref = strings.Trim(fastAccsSlugSeparators.ReplaceAllString(ref, "-"), "-")
+	if ref == "" {
+		return ""
+	}
+	return "fast-accs-" + ref
+}
+
+func hasLegacyFastAccsMetadata(product *productdomain.Product) bool {
+	if product == nil {
+		return false
+	}
+	for _, tag := range product.Tags {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(tag)), "fast-accs") {
+			return true
+		}
+	}
+	for _, value := range product.DescriptionJSON {
+		text, ok := value.(string)
+		if ok && strings.Contains(strings.ToLower(text), "fast accs") {
+			return true
+		}
+	}
+	return false
+}
+
+func hasLegacyFastAccsProductRef(product *productdomain.Product, productRef string) bool {
+	if product == nil || strings.TrimSpace(productRef) == "" {
+		return false
+	}
+	wanted := "fast-accs:" + strings.ToLower(strings.TrimSpace(productRef))
+	for _, tag := range product.Tags {
+		if strings.ToLower(strings.TrimSpace(tag)) == wanted {
+			return true
+		}
+	}
+	return false
+}
+
+func sameLocalizedTitle(local, upstreamTitle jsonmap.JSON) bool {
+	for _, key := range []string{"zh-CN", "zh-TW", "en-US"} {
+		left, leftOK := local[key].(string)
+		right, rightOK := upstreamTitle[key].(string)
+		if leftOK && rightOK && strings.TrimSpace(left) != "" && strings.EqualFold(strings.TrimSpace(left), strings.TrimSpace(right)) {
+			return true
+		}
+	}
+	return false
 }
 
 // ensureNoMapping 导入前确认该上游商品还没有映射。
@@ -117,6 +355,10 @@ func (s *Service) importUpstreamProduct(connectionID uint, upstreamProductID uin
 // 每个商品一次 GetProduct —— 上游默认 60 次/分钟，逐商品请求会让大批量导入半路被限流。
 // 调用方负责确认映射尚不存在，且传入的商品必须处于上架状态。
 func (s *Service) importUpstreamProductData(connectionID uint, conn *siteconnectiondomain.Connection, adapter upstream.Adapter, upProduct *upstream.UpstreamProduct, categoryID uint, slug string, autoCreateCategory bool, catMap map[uint]upstream.UpstreamCategory) (*mappingdomain.Mapping, error) {
+	return s.importUpstreamProductDataWithOptions(connectionID, conn, adapter, upProduct, categoryID, slug, autoCreateCategory, catMap, false, constants.ProductPurchaseMember, false)
+}
+
+func (s *Service) importUpstreamProductDataWithOptions(connectionID uint, conn *siteconnectiondomain.Connection, adapter upstream.Adapter, upProduct *upstream.UpstreamProduct, categoryID uint, slug string, autoCreateCategory bool, catMap map[uint]upstream.UpstreamCategory, blockTXTDownload bool, purchaseType string, active bool) (*mappingdomain.Mapping, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
@@ -214,7 +456,7 @@ func (s *Service) importUpstreamProductData(connectionID uint, conn *siteconnect
 		CategoryID:           categoryID,
 		Slug:                 slug,
 		SeoMetaJSON:          upProduct.SeoMeta,
-		TitleJSON:            upProduct.Title,
+		TitleJSON:            jsonmap.JSON(htmltext.StripMapToPlainTextWithoutEmoji(map[string]interface{}(upProduct.Title))),
 		DescriptionJSON:      upProduct.Description,
 		ContentJSON:          localContent,
 		ManualFormSchemaJSON: upProduct.ManualFormSchema,
@@ -223,11 +465,12 @@ func (s *Service) importUpstreamProductData(connectionID uint, conn *siteconnect
 		WholesalePrices:      productdomain.WholesalePriceTiers{},
 		Images:               jsonslice.Strings(localImages),
 		Tags:                 jsonslice.Strings(upProduct.Tags),
-		PurchaseType:         constants.ProductPurchaseMember,
+		PurchaseType:         productdomain.NormalizePurchaseType(purchaseType),
 		FulfillmentType:      fulfillmentType,
+		BlockTXTDownload:     blockTXTDownload,
 		ManualStockTotal:     0,
 		IsMapped:             true,
-		IsActive:             false, // 默认下架，管理员手动上架
+		IsActive:             active,
 		AffiliateRatePercent: &zeroAffiliateRate,
 		SortOrder:            0,
 	}
@@ -409,6 +652,7 @@ func createSKUMappings(
 			ProductMappingID: mappingID,
 			LocalSKUID:       localSKU.ID,
 			UpstreamSKUID:    upSKU.ID,
+			UpstreamSKURef:   upSKU.ExternalRef,
 			UpstreamPrice:    money.FromDecimal(upPrice.Round(2)),
 			UpstreamIsActive: upSKU.IsActive,
 			UpstreamStock:    upSKU.StockQuantity,
@@ -658,8 +902,11 @@ func (s *Service) recordUpstreamMedia(ctx context.Context, localPath string) {
 	s.media.RecordLocalFile(ctx, localPath, "upstream")
 }
 
-// ListUpstreamProducts 通过连接代理拉取上游商品列表（分页）
-func (s *Service) ListUpstreamProducts(connectionID uint, page, pageSize int) (*upstream.ProductListResult, error) {
+// ListUpstreamProducts 通过连接代理拉取上游商品列表（分页）。
+// 搜索不能只依赖上游的 search 参数：旧版兼容接口会忽略该参数，返回整目录，
+// 导致后台搜索框里出现大量不匹配的商品。因此有关键词时统一拉取目录并在本地按标题过滤，
+// 再按管理端分页返回，保证列表中的每一项都真正包含关键词。
+func (s *Service) ListUpstreamProducts(connectionID uint, page, pageSize int, search string) (*upstream.ProductListResult, error) {
 	conn, err := s.connections.GetByID(connectionID)
 	if err != nil {
 		return nil, err
@@ -673,13 +920,89 @@ func (s *Service) ListUpstreamProducts(connectionID uint, page, pageSize int) (*
 		return nil, err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
+	search = strings.TrimSpace(search)
+	if search == "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		return adapter.ListProducts(ctx, upstream.ListProductsOpts{
+			Page:     page,
+			PageSize: pageSize,
+		})
+	}
 
-	return adapter.ListProducts(ctx, upstream.ListProductsOpts{
+	// 旧版上游可能忽略 search，搜索时允许完整目录遍历覆盖较大的商品目录。
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	products, err := s.listAllUpstreamProductsCached(ctx, connectionID, adapter)
+	if err != nil {
+		return nil, err
+	}
+
+	filtered := make([]upstream.UpstreamProduct, 0, len(products))
+	for _, product := range products {
+		if upstreamProductTitleContains(product.Title, search) {
+			filtered = append(filtered, product)
+		}
+	}
+
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 50
+	}
+	start := (page - 1) * pageSize
+	if start >= len(filtered) {
+		return &upstream.ProductListResult{Total: len(filtered), Items: []upstream.UpstreamProduct{}, Page: page, PageSize: pageSize}, nil
+	}
+	end := start + pageSize
+	if end > len(filtered) {
+		end = len(filtered)
+	}
+
+	return &upstream.ProductListResult{
+		Total:    len(filtered),
+		Items:    filtered[start:end],
 		Page:     page,
 		PageSize: pageSize,
-	})
+	}, nil
+}
+
+func (s *Service) listAllUpstreamProductsCached(ctx context.Context, connectionID uint, adapter upstream.Adapter) ([]upstream.UpstreamProduct, error) {
+	s.upstreamCatalogMu.Lock()
+	defer s.upstreamCatalogMu.Unlock()
+
+	now := time.Now()
+	if entry, ok := s.upstreamCatalogCache[connectionID]; ok && now.Before(entry.expiresAt) {
+		return entry.products, nil
+	}
+
+	products, err := listAllUpstreamProducts(ctx, adapter)
+	if err != nil {
+		return nil, err
+	}
+	if s.upstreamCatalogCache == nil {
+		s.upstreamCatalogCache = make(map[uint]upstreamCatalogCacheEntry)
+	}
+	s.upstreamCatalogCache[connectionID] = upstreamCatalogCacheEntry{
+		products:  products,
+		expiresAt: now.Add(upstreamCatalogCacheTTL),
+	}
+	return products, nil
+}
+
+func upstreamProductTitleContains(title jsonmap.JSON, search string) bool {
+	needle := strings.ToLower(strings.TrimSpace(search))
+	if needle == "" {
+		return true
+	}
+	for _, value := range title {
+		text, ok := value.(string)
+		if ok && strings.Contains(strings.ToLower(text), needle) {
+			return true
+		}
+	}
+	return false
 }
 
 // ListUpstreamCategories 通过连接代理拉取上游分类列表
@@ -726,7 +1049,7 @@ func (s *Service) ListUpstreamCategoryCounts(ctx context.Context, connectionID u
 		return nil, 0, err
 	}
 
-	products, err := listAllUpstreamProducts(ctx, adapter)
+	products, err := s.listAllUpstreamProductsCached(ctx, connectionID, adapter)
 	if err != nil {
 		return nil, 0, err
 	}

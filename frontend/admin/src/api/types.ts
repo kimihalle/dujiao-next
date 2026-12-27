@@ -20,6 +20,7 @@ export interface AdminCategory {
   slug: string
   name: LocalizedText
   icon: string
+  effective_icon?: string
   sort_order: number
   is_active: boolean
   created_at: string
@@ -71,6 +72,7 @@ export interface AdminProduct {
   max_purchase_quantity: number
   stock_display_mode: string
   fulfillment_type: string
+  block_txt_download?: boolean
   manual_form_schema: Record<string, unknown> | null
   manual_stock_total: number
   manual_stock_locked: number
@@ -627,7 +629,8 @@ export interface AdminProductMapping {
   connection_name?: string
   local_product_title?: string
   last_synced_at?: string
-  product?: { id: number; title?: LocalizedText; skus?: AdminProductSKU[] }
+  upstream_product_ref?: string
+  product?: { id: number; slug?: string; title?: LocalizedText; skus?: AdminProductSKU[] }
   [key: string]: unknown
 }
 

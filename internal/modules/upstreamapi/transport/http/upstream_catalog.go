@@ -112,6 +112,7 @@ func (h *Handler) ListProducts(c *gin.Context) {
 
 	// 是否包含下架商品：下游同步任务用此参数识别上游下架/删除状态
 	includeInactive := c.Query("include_inactive") == "true"
+	search := c.Query("search")
 
 	// 解析增量同步时间
 	var updatedAfter *time.Time
@@ -121,7 +122,7 @@ func (h *Handler) ListProducts(c *gin.Context) {
 		}
 	}
 
-	products, total, err := h.Products.ListForUpstreamSync(updatedAfter, includeInactive, page, pageSize, categoryID)
+	products, total, err := h.Products.ListForUpstreamSync(updatedAfter, includeInactive, page, pageSize, categoryID, search)
 	if err != nil {
 		logger.Errorw("upstream_list_products_failed", "error", err)
 		errorResponse(c, http.StatusInternalServerError, "internal_error", "failed to list products")

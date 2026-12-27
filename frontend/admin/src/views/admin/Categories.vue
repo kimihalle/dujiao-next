@@ -11,7 +11,7 @@ import { Dialog, DialogScrollContent, DialogHeader, DialogTitle } from '@/compon
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import TableSkeleton from '@/components/TableSkeleton.vue'
-import MediaPicker from '@/components/admin/MediaPicker.vue'
+import CategoryIconPicker from '@/components/admin/CategoryIconPicker.vue'
 import { getLocalizedText } from '@/utils/format'
 import { getImageUrl } from '@/utils/image'
 import { notifyError, notifySuccess } from '@/utils/notify'
@@ -240,7 +240,7 @@ watch(
               <IdCell :value="item.category.id" />
             </TableCell>
             <TableCell class="px-6 py-4">
-              <img v-if="item.category.icon" :src="getImageUrl(item.category.icon)" class="h-8 w-8 shrink-0 rounded object-cover" :alt="getLocalizedText(item.category.name)" />
+              <img v-if="item.category.effective_icon || item.category.icon" :src="getImageUrl(item.category.effective_icon || item.category.icon)" class="h-8 w-8 shrink-0 rounded object-cover" :alt="getLocalizedText(item.category.name)" />
               <span v-else class="text-xs text-muted-foreground">-</span>
             </TableCell>
             <TableCell class="min-w-[260px] px-6 py-4">
@@ -338,7 +338,7 @@ watch(
 
           <div>
             <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.categories.form.icon') }}</label>
-            <MediaPicker v-model="form.icon" scene="category" />
+            <CategoryIconPicker v-model="form.icon" :inherited-icon="categoryMap.get(form.id)?.effective_icon || ''" />
           </div>
 
           <div>

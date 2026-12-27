@@ -36,3 +36,43 @@ func TestStripToPlainText(t *testing.T) {
 		})
 	}
 }
+
+func TestStripMapToPlainText(t *testing.T) {
+	input := map[string]interface{}{
+		"zh-CN": `<b>英国</b> - <font color="#e0a13c">新鲜</font>`,
+		"en-US": "Facebook account",
+		"meta":  7,
+	}
+	got := StripMapToPlainText(input)
+	if got["zh-CN"] != "英国 - 新鲜" {
+		t.Fatalf("zh-CN = %#v, want plain title", got["zh-CN"])
+	}
+	if got["en-US"] != "Facebook account" {
+		t.Fatalf("en-US = %#v, want unchanged plain title", got["en-US"])
+	}
+	if got["meta"] != 7 {
+		t.Fatalf("meta = %#v, want original non-string value", got["meta"])
+	}
+	if input["zh-CN"] != `<b>英国</b> - <font color="#e0a13c">新鲜</font>` {
+		t.Fatal("input map was mutated")
+	}
+}
+
+func TestStripEmoji(t *testing.T) {
+	if got, want := StripEmoji("🌱 Threads - 新号 🚀"), "Threads - 新号"; got != want {
+		t.Fatalf("StripEmoji() = %q, want %q", got, want)
+	}
+	if got, want := StripEmoji("<b>🌱 Threads</b>"), "<b> Threads</b>"; got != want {
+		t.Fatalf("StripEmoji() should not parse HTML: got %q, want %q", got, want)
+	}
+}
+
+func TestStripMapToPlainTextWithoutEmoji(t *testing.T) {
+	got := StripMapToPlainTextWithoutEmoji(map[string]interface{}{
+		"zh-CN": "🌱 <b>Threads</b> - 新号 🚀",
+		"en-US": "🧸 Facebook account",
+	})
+	if got["zh-CN"] != "Threads - 新号" || got["en-US"] != "Facebook account" {
+		t.Fatalf("unexpected cleaned titles: %#v", got)
+	}
+}

@@ -297,6 +297,12 @@ const orderItemSkuSpecText = (item: AdminOrderItem & Record<string, unknown>) =>
 }
 
 const fulfillmentDeliveryLines = (fulfillment: AdminFulfillment & Record<string, unknown>) => {
+  const payload = String(fulfillment?.payload || '').trim()
+  // 账号商品按卡网发货格式直接展示“号码----完整 API 地址”。
+  if (payload.includes('/2fa/')) {
+    return payload.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  }
+
   const lines: string[] = []
   const logistics = (fulfillment?.delivery_data || fulfillment?.logistics) as Record<string, unknown> | undefined
   if (logistics && typeof logistics === 'object') {

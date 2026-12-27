@@ -1,6 +1,7 @@
 package container
 
 import (
+	"context"
 	catalogmappingbootstrap "github.com/dujiao-next/internal/bootstrap/catalogmapping"
 	telegrambroadcast "github.com/dujiao-next/internal/bootstrap/telegrambroadcast"
 	"github.com/dujiao-next/internal/logger"
@@ -17,6 +18,7 @@ import (
 	downstreamcallbackcredentialreader "github.com/dujiao-next/internal/modules/downstreamcallback/infrastructure/credentialreader"
 	downstreamcallbackorderreader "github.com/dujiao-next/internal/modules/downstreamcallback/infrastructure/orderreader"
 	downstreamcallbackqueue "github.com/dujiao-next/internal/modules/downstreamcallback/infrastructure/queueadapter"
+	fulfillmentapp "github.com/dujiao-next/internal/modules/fulfillment/application"
 	adminapitokenapp "github.com/dujiao-next/internal/modules/identity/adminapitoken/application"
 	notificationapp "github.com/dujiao-next/internal/modules/notification/application"
 	notificationasyncqueue "github.com/dujiao-next/internal/modules/notification/infrastructure/asyncqueue"
@@ -61,6 +63,7 @@ func (c *Container) initIntegrationServices() {
 	)
 	c.ApiCredentialService = apicredentialapp.NewService(c.ApiCredentialRepo)
 	c.SiteConnectionService = siteconnectionapp.NewService(c.SiteConnectionRepo, c.Config.App.SecretKey, "uploads")
+	c.FulfillmentService.SetDeliveryGateway(fulfillmentDeliveryGateway{service: c.SiteConnectionService})
 	mediaCore := contentapp.NewMediaService(
 		contentgormstore.NewMediaStore(gormdb.DB),
 		localfilestore.New(),
@@ -126,6 +129,7 @@ func (c *Container) initIntegrationServices() {
 		DownstreamCallback: c.DownstreamCallbackService,
 		BotNotifier:        c.FulfillmentService,
 		Notifications:      procurementnotification.New(c.NotificationService),
+		DeliveryLinker:     fulfillmentDeliveryLinker{service: c.FulfillmentService},
 	})
 	c.ReconciliationService = reconciliationapp.NewService(reconciliationapp.Options{
 		Jobs: c.ReconciliationJobRepo, Items: c.ReconciliationItemRepo,
@@ -142,4 +146,26 @@ func (c *Container) initIntegrationServices() {
 		telegrambroadcast.NewDispatcher(c.QueueClient),
 		telegramNotifyService,
 	)
+}
+
+type fulfillmentDeliveryGateway struct {
+	service *siteconnectionapp.Service
+}
+
+func (a fulfillmentDeliveryGateway) Request(ctx context.Context, connectionID uint, action, resourceID string, query map[string]string) ([]byte, string, error) {
+	result, err := a.service.FastAccsRequest(ctx, connectionID, siteconnectionapp.FastAccsRequest{
+		Action: action, ResourceID: resourceID, Query: query,
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return result.Body, result.ContentType, nil
+}
+
+type fulfillmentDeliveryLinker struct {
+	service *fulfillmentapp.Service
+}
+
+func (a fulfillmentDeliveryLinker) CreateForUpstreamOrder(localOrderID, connectionID, upstreamOrderID uint) error {
+	return a.service.CreateDeliveryLinks(localOrderID, connectionID, upstreamOrderID)
 }

@@ -66,6 +66,10 @@
     },
     "categoriesTitle": "Browse by category",
     "allCategories": "All categories",
+    "allAnnouncements": "All announcements",
+    "productViewLabel": "Product display mode",
+    "viewCards": "Cards",
+    "viewList": "List",
     "footer": {
       "shop": "Shop",
       "support": "Support",
@@ -74,7 +78,11 @@
       "faq": "FAQ",
       "payAlipay": "Alipay",
       "payWechat": "WeChat"
-    }
+    },
+    "scrollCategoriesPrevious": "Scroll categories left",
+    "scrollCategoriesNext": "Scroll categories right",
+    "expandCategory": "Expand {name} subcategories",
+    "collapseCategory": "Collapse {name} subcategories"
   },
   "atelier": {
     "trustAuto": "24/7 automated instant delivery",
@@ -100,8 +108,78 @@
     "changelogTag": "UPDATES",
     "assurance": {
       "autoDesc": "Automatically delivered upon payment",
-      "manualDesc": "Verified & delivered promptly"
-    }
+      "manualDesc": "Verified & delivered promptly",
+      "upstreamDesc": "Your order is submitted automatically after payment; updates appear on the order page and by email."
+    },
+    "upstreamShort": "Auto delivery"
+  },
+  "neon": {
+    "defaultBrand": "Neon Digital Market",
+    "localeShort": "EN",
+    "heroEyebrow": "Instant access · Curated digital goods",
+    "heroTitleLead": "DIGITAL",
+    "heroTitleAccent": "UNLOCKED.",
+    "heroDescription": "Shop digital goods and services with confidence. Clear stock and product details, with fast delivery after checkout.",
+    "heroButton": "Explore all products",
+    "heroSideNote": "NEON / DIGITAL GOODS",
+    "trustSecure": "Secure checkout · Trackable orders",
+    "trustFast": "Auto delivery · Fast fulfillment",
+    "searchButton": "Search",
+    "searchHint": "Find a product here",
+    "categoryEyebrow": "Find your next favorite",
+    "categoriesTitle": "Explore by category",
+    "categoryAction": "Explore category",
+    "allProducts": "View all products",
+    "featuredEyebrow": "Curated selection",
+    "featuredTitle": "Popular products",
+    "featuredDescription": "Start with customer favorites and discover your next digital essential.",
+    "articleEyebrow": "Ideas & guides",
+    "articlesTitle": "Useful articles",
+    "articlesDescription": "Learn more about products, setup, and the latest updates.",
+    "readArticle": "Read article",
+    "footerTagline": "Curated digital goods and services, delivered fast after checkout.",
+    "footerNote": "Designed for your next digital experience",
+    "footerRights": "Shop securely · Get it fast",
+    "catalogEyebrow": "Digital goods catalog",
+    "catalogDescription": "Browse categories, search products, and find the right digital service for you.",
+    "demoNotice": "Local preview items only. They are not saved to the catalog and cannot create orders.",
+    "demoProductLabel": "Preview item",
+    "demoDetailNotice": "This is local preview data, not a catalog item. No real order can be placed.",
+    "demoAction": "Preview only · Purchase disabled",
+    "catalogCount": "{count} products",
+    "allCategories": "All products"
+  },
+  "unicorn": {
+    "defaultBrand": "Unicorn Market",
+    "localeShort": "EN",
+    "heroEyebrow": "Codes · subscriptions · top-ups",
+    "heroTitleLead": "Digital goods, ",
+    "heroTitleAccent": "easy to browse.",
+    "heroDescription": "Cards, subscriptions, licenses and top-ups with clear prices and stock.",
+    "heroButton": "Browse all products",
+    "trustSecure": "Secure checkout · Trackable orders",
+    "trustFast": "Auto delivery · Fast fulfillment",
+    "searchButton": "Search",
+    "searchHint": "Start looking here",
+    "categoryEyebrow": "CATEGORIES",
+    "categoriesTitle": "Categories",
+    "categoryAction": "View category",
+    "allProducts": "All products",
+    "featuredEyebrow": "Available now",
+    "featuredTitle": "Products",
+    "featuredDescription": "Real products sit on the home page, with stock, delivery and pricing kept easy to scan.",
+    "catalogEyebrow": "All products",
+    "catalogDescription": "Search and filter the digital products available in this store.",
+    "catalogCount": "{count} products",
+    "allCategories": "All products",
+    "demoNotice": "Local preview products for checking the storefront design.",
+    "demoProductLabel": "Preview product",
+    "demoDetailNotice": "This is local preview data and will not create a real order.",
+    "demoAction": "Preview mode — unavailable to buy",
+    "footerTagline": "A digital goods storefront with fast delivery after checkout.",
+    "footerNote": "Clear product details · Trackable orders",
+    "footerRights": "Shop safely · Receive quickly",
+    "productInfo": "Digital goods"
   },
   "breadcrumb": {
     "label": "Breadcrumb",
@@ -193,10 +271,12 @@
       "inStock": "In stock",
       "lowStock": "Low stock",
       "lowStockCount": "Low stock ({count} left)",
+      "inStockCount": "{count} in stock",
       "outOfStock": "Sold out"
     },
     "fulfillmentType": {
       "manual": "Manual delivery",
+      "upstream": "Auto delivery",
       "auto": "Auto fulfillment"
     },
     "filter": "Filter",
@@ -1742,6 +1822,7 @@
     "instructionsTitle": "Usage instructions",
     "fulfillmentTypes": {
       "manual": "Manual",
+      "upstream": "Auto delivery",
       "auto": "Auto"
     },
     "fulfillmentStatuses": {
@@ -1753,6 +1834,7 @@
     "fulfillmentDownload": "Download",
     "fulfillmentTotalLines": "{count} items in total",
     "fulfillmentDownloading": "Downloading...",
+    "fulfillmentPending": "Your delivery is being prepared. This page will update automatically.",
     "fulfillmentTruncatedHint": "Showing first 100 items only. Please download for full content."
   },
   "guestOrders": {
@@ -1790,5 +1872,31 @@
     "authInvalid": "Credentials mismatch, please try again",
     "authSubmit": "Save and search",
     "authClear": "Clear saved info"
+  },
+  "delivery": {
+    "eyebrow": "Account delivery",
+    "title": "Login verification code",
+    "subtitle": "Only the verification code and 2FA are shown here. The code refreshes automatically.",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing",
+    "codeLabel": "Current code",
+    "waiting": "Waiting for a code…",
+    "copy": "Copy",
+    "copied": "Copied",
+    "phaseOpen": "Code channel is open",
+    "phaseClosed": "Code channel is closed",
+    "phaseWaiting": "Waiting for code channel",
+    "secondsLeft": "{seconds}s remaining",
+    "receivedAt": "Received: {time}",
+    "twofaLabel": "2FA secret",
+    "autoPolling": "Auto-refreshes every {seconds}s",
+    "openCode": "Get a new code",
+    "opening": "Requesting…",
+    "openFailed": "Could not request a code. Try again.",
+    "invalidTitle": "Invalid delivery link",
+    "invalidHint": "This link does not exist, has expired, or was revoked.",
+    "retry": "Reload",
+    "downloadTitle": "Download account files",
+    "downloadFailed": "Download failed. Try again."
   }
 }

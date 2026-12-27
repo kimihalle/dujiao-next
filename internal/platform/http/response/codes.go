@@ -6,6 +6,7 @@ const (
 	CodeUnauthorized    = 401
 	CodeForbidden       = 403
 	CodeNotFound        = 404
+	CodeBadGateway      = 502
 	CodeTooManyRequests = 429
 	CodeInternal        = 500
 )

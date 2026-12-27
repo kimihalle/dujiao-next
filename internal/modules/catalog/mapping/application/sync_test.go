@@ -320,3 +320,48 @@ func TestUpstreamCategoryParentsRejectsUnsupportedUpstream(t *testing.T) {
 		t.Fatal("expected ok=false when upstream does not support categories")
 	}
 }
+
+type recordingProductRepo struct {
+	mappingcontract.ProductRepository
+	product *productdomain.Product
+}
+
+func (r *recordingProductRepo) GetByID(_ string) (*productdomain.Product, error) {
+	return r.product, nil
+}
+
+func (r *recordingProductRepo) Update(product *productdomain.Product) error {
+	r.product = product
+	return nil
+}
+
+func TestSyncProductAddsFastAccsPhoneCodeToExistingTitles(t *testing.T) {
+	localProduct := &productdomain.Product{
+		ID: 10,
+		TitleJSON: jsonmap.JSON{
+			"zh-CN": "加拿大精选账号",
+			"en-US": "Selected Canada accounts",
+		},
+	}
+	products := &recordingProductRepo{product: localProduct}
+	mapping := &mappingdomain.Mapping{ID: 1, ConnectionID: 2, LocalProductID: 10}
+	service := &Service{
+		products:    products,
+		skuMappings: &recordingSKUMappingRepo{},
+		mappings:    &recordingMappingRepo{mapping: mapping},
+	}
+
+	service.syncProductFromData(
+		mapping,
+		&siteconnectiondomain.Connection{ID: 2, Protocol: "fast-accs"},
+		&upstream.UpstreamProduct{PhoneCode: "+1", Title: jsonmap.JSON{"zh-CN": "加拿大 +1", "en-US": "Canada +1"}, FulfillmentType: "auto"},
+		new(time.Time), nil, false,
+	)
+
+	if got := products.product.TitleJSON["zh-CN"]; got != "加拿大精选账号 +1" {
+		t.Fatalf("zh-CN title = %v, want existing title with +1", got)
+	}
+	if got := products.product.TitleJSON["en-US"]; got != "Selected Canada accounts +1" {
+		t.Fatalf("en-US title = %v, want existing title with +1", got)
+	}
+}

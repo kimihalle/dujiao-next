@@ -33,6 +33,7 @@ type PingResult struct {
 	UserID          uint                   `json:"user_id"`
 	Balance         string                 `json:"balance"`
 	Currency        string                 `json:"currency"`
+	TestMode        bool                   `json:"test_mode,omitempty"`
 	MemberLevel     map[string]interface{} `json:"member_level,omitempty"`
 }
 
@@ -40,6 +41,7 @@ type PingResult struct {
 type ListProductsOpts struct {
 	Page            int
 	PageSize        int
+	Search          string
 	CategoryID      uint
 	UpdatedAfter    *time.Time
 	IncludeInactive bool // 是否包含已下架商品（用于下游识别上游下架/删除）
@@ -62,7 +64,10 @@ type ProductListResult struct {
 
 // UpstreamProduct 上游商品信息
 type UpstreamProduct struct {
-	ID               uint                              `json:"id"`
+	ID uint `json:"id"`
+	// ExternalRef 保留不适合放进数值 ID 的上游商品代码（例如 Fast accs 的国家代码）。
+	ExternalRef      string                            `json:"-"`
+	PhoneCode        string                            `json:"-"`
 	Slug             string                            `json:"slug"`
 	SeoMeta          jsonmap.JSON                      `json:"seo_meta"`
 	Title            jsonmap.JSON                      `json:"title"`
@@ -102,7 +107,9 @@ type CategoryListResult struct {
 
 // UpstreamSKU 上游 SKU 信息
 type UpstreamSKU struct {
-	ID            uint         `json:"id"`
+	ID uint `json:"id"`
+	// ExternalRef 是上游 SKU 的原始字符串引用；采购时使用它而不是虚构的数字 ID。
+	ExternalRef   string       `json:"-"`
 	SKUCode       string       `json:"sku_code"`
 	SpecValues    jsonmap.JSON `json:"spec_values"`
 	PriceAmount   string       `json:"price_amount"`
@@ -116,6 +123,7 @@ type UpstreamSKU struct {
 // CreateUpstreamOrderReq 创建上游采购单请求
 type CreateUpstreamOrderReq struct {
 	SKUID             uint         `json:"sku_id"`
+	ProductRef        string       `json:"product_ref,omitempty"`
 	Quantity          int          `json:"quantity"`
 	ManualFormData    jsonmap.JSON `json:"manual_form_data,omitempty"`
 	DownstreamOrderNo string       `json:"downstream_order_no"`
@@ -125,14 +133,26 @@ type CreateUpstreamOrderReq struct {
 
 // CreateUpstreamOrderResp 创建上游采购单响应
 type CreateUpstreamOrderResp struct {
-	OK           bool   `json:"ok"`
-	OrderID      uint   `json:"order_id,omitempty"`
-	OrderNo      string `json:"order_no,omitempty"`
-	Status       string `json:"status,omitempty"`
-	Amount       string `json:"amount,omitempty"`
-	Currency     string `json:"currency,omitempty"`
-	ErrorCode    string `json:"error_code,omitempty"`
-	ErrorMessage string `json:"error_message,omitempty"`
+	OK           bool                 `json:"ok"`
+	OrderID      uint                 `json:"order_id,omitempty"`
+	OrderNo      string               `json:"order_no,omitempty"`
+	Status       string               `json:"status,omitempty"`
+	Amount       string               `json:"amount,omitempty"`
+	Currency     string               `json:"currency,omitempty"`
+	ErrorCode    string               `json:"error_code,omitempty"`
+	ErrorMessage string               `json:"error_message,omitempty"`
+	Fulfillment  *UpstreamFulfillment `json:"fulfillment,omitempty"`
+}
+
+// ProductRefAdapter 支持使用原始字符串商品代码读取商品详情的上游适配器。
+// Dujiao-Next 仍使用数值 ID；Fast accs 等供应商用它的字符串商品代码。
+type ProductRefAdapter interface {
+	GetProductByRef(ctx context.Context, productRef string) (*UpstreamProduct, error)
+}
+
+// OrderRefAdapter supports providers whose order identifiers are opaque strings (for example UUIDs).
+type OrderRefAdapter interface {
+	GetOrderByRef(ctx context.Context, orderRef string) (*UpstreamOrderDetail, error)
 }
 
 // UpstreamFulfillment 上游交付信息
@@ -189,6 +209,10 @@ func NewAdapter(conn *siteconnectiondomain.Connection, uploadsDir string) (Adapt
 	switch conn.Protocol {
 	case constants.ConnectionProtocolDujiaoNext:
 		return NewDujiaoNextAdapter(conn, uploadsDir), nil
+	case constants.ConnectionProtocolFastAccs:
+		return NewFastAccsAdapter(conn), nil
+	case constants.ConnectionProtocolOOEEX:
+		return NewOOEEXAdapter(conn), nil
 	default:
 		return nil, fmt.Errorf("unsupported protocol: %s", conn.Protocol)
 	}

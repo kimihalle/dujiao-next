@@ -1,6 +1,7 @@
 // 从 vitest/config 引入而不是 vite：只有它的 defineConfig 认识下面的 test 字段，
 // 用 vite 的那个会让 vue-tsc 报 TS2769
 import { defineConfig } from 'vitest/config'
+import { loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 
@@ -27,6 +28,8 @@ const adminBaseInjector = () => ({
 })
 
 const isFullstack = process.env.VITE_FULLSTACK === '1'
+const devEnv = loadEnv(process.env.NODE_ENV || 'development', process.cwd(), '')
+const apiProxyTarget = process.env.VITE_DEV_API_PROXY_TARGET || devEnv.VITE_DEV_API_PROXY_TARGET || 'http://localhost:8080'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -42,11 +45,11 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: apiProxyTarget,
         changeOrigin: true,
       },
       '/uploads': {
-        target: 'http://localhost:8080',
+        target: apiProxyTarget,
         changeOrigin: true,
       },
     },

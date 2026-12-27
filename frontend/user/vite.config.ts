@@ -1,8 +1,11 @@
 import { fileURLToPath, URL } from 'node:url'
 import { dirname, resolve } from 'node:path'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import VueI18nPlugin from '@intlify/unplugin-vue-i18n/vite'
+
+const devEnv = loadEnv(process.env.NODE_ENV || 'development', process.cwd(), '')
+const apiProxyTarget = process.env.VITE_DEV_API_PROXY_TARGET || devEnv.VITE_DEV_API_PROXY_TARGET || 'http://localhost:8080'
 
 const cfAsyncModuleScriptPlugin = () => ({
   name: 'cfasync-module-script',
@@ -50,19 +53,19 @@ export default defineConfig(({ mode }) => ({
     proxy: {
       // changeOrigin 必须为 false：保留原始子域名 Host，后端才能据此解析分销商租户
       '/api': {
-        target: 'http://localhost:8080',
+        target: apiProxyTarget,
         changeOrigin: false,
       },
       '/uploads': {
-        target: 'http://localhost:8080',
+        target: apiProxyTarget,
         changeOrigin: false,
       },
       '/sitemap.xml': {
-        target: 'http://localhost:8080',
+        target: apiProxyTarget,
         changeOrigin: false,
       },
       '/robots.txt': {
-        target: 'http://localhost:8080',
+        target: apiProxyTarget,
         changeOrigin: false,
       },
     }

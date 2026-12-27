@@ -3,6 +3,7 @@ import { computed, ref, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import type { AdminProduct, AdminCategory, AdminProductSKU, AdminPaymentChannel, LocalizedText } from '@/api/types'
+import TextDownloadPolicy from './TextDownloadPolicy.vue'
 import MediaPicker from '@/components/admin/MediaPicker.vue'
 import RichEditor from '@/components/RichEditor.vue'
 // image utils removed - MediaPicker handles image display
@@ -194,6 +195,7 @@ const form = reactive({
   max_purchase_quantity: '' as number | '',
   stock_display_mode: 'exact',
   fulfillment_type: 'manual',
+  block_txt_download: false,
   manual_stock_total: 0,
   skus: [] as SKUFormItem[],
   category_id: null as number | null,
@@ -584,6 +586,7 @@ const resetForm = () => {
     max_purchase_quantity: '',
     stock_display_mode: 'exact',
     fulfillment_type: 'manual',
+    block_txt_download: false,
     manual_stock_total: 0,
     skus: [],
     category_id: null,
@@ -634,6 +637,7 @@ const populateForm = (product: AdminProduct) => {
     max_purchase_quantity: Number(product.max_purchase_quantity || 0) > 0 ? Math.floor(Number(product.max_purchase_quantity || 0)) : '',
     stock_display_mode: product.stock_display_mode || 'exact',
     fulfillment_type: product.fulfillment_type || 'manual',
+    block_txt_download: product.block_txt_download === true,
     manual_stock_total: resolveManualStockMetrics(product).total,
     skus: resolveEditableSKURows(product),
     category_id: Number(product.category_id || 0) || null,
@@ -711,6 +715,7 @@ const handleSubmit = async () => {
       max_purchase_quantity: maxPurchaseQuantityValue,
       stock_display_mode: form.stock_display_mode,
       fulfillment_type: form.fulfillment_type,
+      block_txt_download: form.block_txt_download,
       manual_stock_total: productStockUnchanged ? undefined : effectiveManualStockTotal,
       skus: normalizedSKUs,
       payment_channel_ids: form.payment_channel_ids.length > 0 ? form.payment_channel_ids : [],
@@ -929,6 +934,7 @@ watch(
               <SelectContent>
                 <SelectItem value="manual">{{ t('admin.products.fulfillmentType.manual') }}</SelectItem>
                 <SelectItem value="auto">{{ t('admin.products.fulfillmentType.auto') }}</SelectItem>
+                <SelectItem value="upstream" disabled>{{ t('admin.products.fulfillmentType.auto') }}</SelectItem>
               </SelectContent>
             </Select>
             <p v-if="editingIsMapped" class="mt-1 text-xs text-indigo-600">{{ t('admin.products.mappedFulfillmentLocked') }}</p>
@@ -948,6 +954,8 @@ watch(
             </p>
             <p v-else class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.manualStockTotalTip') }}</p>
           </div>
+
+          <TextDownloadPolicy v-model="form.block_txt_download" class="col-span-1 md:col-span-2" />
 
           <div v-if="form.fulfillment_type === 'manual' || editingIsMapped" class="col-span-1 md:col-span-2 rounded-xl border border-border bg-muted/20 p-4 space-y-4">
             <div class="flex items-center justify-between">

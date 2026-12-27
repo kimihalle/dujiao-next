@@ -2,10 +2,13 @@ package application
 
 import (
 	"strconv"
+	"sync"
+	"time"
 
 	"github.com/dujiao-next/internal/constants"
 	mappingcontract "github.com/dujiao-next/internal/modules/catalog/mapping/contract"
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
+	"github.com/dujiao-next/internal/upstream"
 )
 
 // 文件组织约定:
@@ -28,17 +31,26 @@ type Options struct {
 }
 
 // Service 承载本地商品与上游站点之间的映射用例。
+type upstreamCatalogCacheEntry struct {
+	products  []upstream.UpstreamProduct
+	expiresAt time.Time
+}
+
+const upstreamCatalogCacheTTL = 2 * time.Minute
+
 type Service struct {
-	mappings        mappingcontract.MappingRepository
-	skuMappings     mappingcontract.SKUMappingRepository
-	products        mappingcontract.ProductRepository
-	skus            mappingcontract.SKURepository
-	categories      mappingcontract.CategoryRepository
-	connections     mappingcontract.ConnectionProvider
-	media           mappingcontract.MediaRecorder
-	transactions    mappingcontract.UnitOfWork
-	categoryCreator mappingcontract.CategoryCreator
-	settings        mappingcontract.SettingsProvider
+	mappings             mappingcontract.MappingRepository
+	skuMappings          mappingcontract.SKUMappingRepository
+	products             mappingcontract.ProductRepository
+	skus                 mappingcontract.SKURepository
+	categories           mappingcontract.CategoryRepository
+	connections          mappingcontract.ConnectionProvider
+	media                mappingcontract.MediaRecorder
+	transactions         mappingcontract.UnitOfWork
+	categoryCreator      mappingcontract.CategoryCreator
+	settings             mappingcontract.SettingsProvider
+	upstreamCatalogMu    sync.Mutex
+	upstreamCatalogCache map[uint]upstreamCatalogCacheEntry
 }
 
 func NewService(options Options) (*Service, error) {

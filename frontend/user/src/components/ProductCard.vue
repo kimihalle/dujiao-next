@@ -30,7 +30,7 @@
         <p v-if="description" class="mt-0.5 truncate text-[13px] text-muted-foreground max-md:hidden">{{ description }}</p>
         <p class="mt-1 flex items-center gap-1.5 truncate text-xs text-muted-foreground empty:hidden">
           <span class="inline-flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap md:hidden">
-            <Zap v-if="product.fulfillment_type === 'auto'" class="h-3 w-3 shrink-0 fill-current text-info" aria-hidden="true" />
+            <Zap v-if="product.fulfillment_type !== 'manual'" class="h-3 w-3 shrink-0 fill-current text-info" aria-hidden="true" />
             <Clock v-else class="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden="true" />
             {{ getFulfillmentTypeLabel(product.fulfillment_type) }}
           </span>
@@ -46,7 +46,7 @@
       <span
         class="inline-flex h-6 items-center gap-1 rounded-full bg-card px-2.5 text-xs font-medium text-foreground"
       >
-        <Zap v-if="product.fulfillment_type === 'auto'" class="h-3 w-3 shrink-0 fill-current text-info" aria-hidden="true" />
+        <Zap v-if="product.fulfillment_type !== 'manual'" class="h-3 w-3 shrink-0 fill-current text-info" aria-hidden="true" />
         <Clock v-else class="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden="true" />
         {{ getFulfillmentTypeLabel(product.fulfillment_type) }}
       </span>
@@ -130,7 +130,7 @@
       </p>
       <div class="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted-foreground">
         <span class="inline-flex min-w-0 items-center gap-1">
-          <Zap v-if="product.fulfillment_type === 'auto'" class="h-3 w-3 shrink-0 fill-current text-info" aria-hidden="true" />
+          <Zap v-if="product.fulfillment_type !== 'manual'" class="h-3 w-3 shrink-0 fill-current text-info" aria-hidden="true" />
           <Clock v-else class="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden="true" />
           <span class="shrink-0">{{ getFulfillmentTypeLabel(product.fulfillment_type) }}</span>
           <span v-for="(tag, tagIndex) in (product.tags ?? []).slice(0, maxTags)" :key="tagIndex"

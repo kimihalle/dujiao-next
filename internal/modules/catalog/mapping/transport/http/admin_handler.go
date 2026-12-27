@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/dujiao-next/internal/htmltext"
 	mappingapp "github.com/dujiao-next/internal/modules/catalog/mapping/application"
 	mappingcontract "github.com/dujiao-next/internal/modules/catalog/mapping/contract"
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
@@ -22,15 +23,57 @@ type ProductMappingService interface {
 	GetByID(id uint) (*mappingdomain.Mapping, error)
 	GetSKUMappings(mappingID uint) ([]mappingdomain.SKUMapping, error)
 	ImportUpstreamProductWithAutoCategory(connectionID, upstreamProductID, categoryID uint, slug string, autoCreateCategory bool) (*mappingdomain.Mapping, error)
+	ImportUpstreamProductByRef(connectionID uint, productRef string, categoryID uint, slug string, exchangeRate, markupPercent float64, blockTXTDownload bool) (*mappingdomain.Mapping, error)
 	BatchImportUpstreamProducts(connectionID uint, upstreamProductIDs []uint, categoryID uint, autoCreateCategory bool) ([]mappingapp.BatchUpstreamProductImportOutcome, error)
 	SyncProduct(mappingID uint) error
 	SetActive(id uint, active bool) error
 	Delete(id uint) error
-	ListUpstreamProducts(connectionID uint, page, pageSize int) (*upstream.ProductListResult, error)
+	ListUpstreamProducts(connectionID uint, page, pageSize int, search string) (*upstream.ProductListResult, error)
 	GetMappedUpstreamIDs(connectionID uint) ([]uint, error)
 	ListUpstreamCategories(connectionID uint) ([]upstream.UpstreamCategory, bool, error)
 	ListUpstreamCategoryCounts(ctx context.Context, connectionID uint) (map[uint]int, int, error)
 	BatchImportByCategory(connectionID, upstreamCategoryID uint, autoCreateCategory bool, localCategoryID uint) (*mappingapp.BatchImportByCategoryResult, error)
+}
+
+type ImportUpstreamProductByRefRequest struct {
+	ConnectionID     uint    `json:"connection_id" binding:"required"`
+	ProductRef       string  `json:"product_ref" binding:"required,max=80"`
+	CategoryID       uint    `json:"category_id" binding:"required"`
+	Slug             string  `json:"slug" binding:"required,max=100"`
+	ExchangeRate     float64 `json:"exchange_rate" binding:"required,gt=0"`
+	MarkupPercent    float64 `json:"markup_percent" binding:"gte=0"`
+	BlockTXTDownload bool    `json:"block_txt_download"`
+}
+
+func (h *AdminHandler) ImportUpstreamProductByRef(c *gin.Context) {
+	var req ImportUpstreamProductByRefRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ginutil.RespondBindError(c, err)
+		return
+	}
+	mapping, err := h.service.ImportUpstreamProductByRef(
+		req.ConnectionID, req.ProductRef, req.CategoryID, req.Slug,
+		req.ExchangeRate, req.MarkupPercent, req.BlockTXTDownload,
+	)
+	if err != nil {
+		switch {
+		case errors.Is(err, mappingcontract.ErrMappingAlreadyExists):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.mapping_already_exists", nil)
+		case errors.Is(err, siteconnectioncontract.ErrNotFound):
+			ginutil.RespondError(c, response.CodeNotFound, "error.connection_not_found", nil)
+		case errors.Is(err, mappingcontract.ErrUpstreamProductNotFound):
+			ginutil.RespondError(c, response.CodeNotFound, "error.upstream_product_not_found", nil)
+		case errors.Is(err, productcontract.ErrSlugExists):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.slug_exists", nil)
+		case errors.Is(err, productcontract.ErrProductCategoryInvalid):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.product_category_invalid", nil)
+		default:
+			ginutil.RespondError(c, response.CodeInternal, "error.mapping_import_failed", err)
+		}
+		return
+	}
+	sanitizeMappingProductTitle(mapping)
+	response.Success(c, mapping)
 }
 
 // AdminHandler 处理后台商品映射管理请求。
@@ -82,6 +125,7 @@ func (h *AdminHandler) GetProductMappings(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeInternal, "error.mapping_fetch_failed", err)
 		return
 	}
+	sanitizeMappingProductTitles(mappings)
 
 	pagination := response.BuildPagination(page, pageSize, total)
 	response.SuccessWithPage(c, mappings, pagination)
@@ -104,6 +148,7 @@ func (h *AdminHandler) GetProductMapping(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeNotFound, "error.mapping_not_found", nil)
 		return
 	}
+	sanitizeMappingProductTitle(mapping)
 
 	// 同时返回 SKU 映射
 	skuMappings, err := h.service.GetSKUMappings(mapping.ID)
@@ -170,6 +215,7 @@ func (h *AdminHandler) ImportUpstreamProduct(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeInternal, "error.mapping_import_failed", err)
 		return
 	}
+	sanitizeMappingProductTitle(mapping)
 
 	response.Success(c, mapping)
 }
@@ -215,7 +261,6 @@ func (h *AdminHandler) BatchImportUpstreamProducts(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeInternal, "error.mapping_import_failed", err)
 		return
 	}
-
 	results := make([]BatchImportUpstreamProductResult, len(outcomes))
 	successCount := 0
 	for i, o := range outcomes {
@@ -234,6 +279,23 @@ func (h *AdminHandler) BatchImportUpstreamProducts(c *gin.Context) {
 		"total":         len(req.UpstreamProductIDs),
 		"success_count": successCount,
 	})
+}
+
+func sanitizeMappingProductTitles(mappings []mappingdomain.Mapping) {
+	for i := range mappings {
+		sanitizeMappingProductTitle(&mappings[i])
+	}
+}
+
+func sanitizeMappingProductTitle(mapping *mappingdomain.Mapping) {
+	if mapping == nil || mapping.Product == nil {
+		return
+	}
+	mapping.Product.TitleJSON = sanitizeTitle(mapping.Product.TitleJSON)
+}
+
+func sanitizeTitle(title map[string]interface{}) map[string]interface{} {
+	return htmltext.StripMapToPlainTextWithoutEmoji(title)
 }
 
 // BatchMappingActionRequest 批量操作请求
@@ -382,7 +444,7 @@ func (h *AdminHandler) ListUpstreamProducts(c *gin.Context) {
 
 	page, pageSize := ginutil.ParsePaginationWithKeys(c, "page", "page_size", 50)
 
-	result, err := h.service.ListUpstreamProducts(connectionID, page, pageSize)
+	result, err := h.service.ListUpstreamProducts(connectionID, page, pageSize, c.Query("search"))
 	if err != nil {
 		if errors.Is(err, siteconnectioncontract.ErrNotFound) {
 			ginutil.RespondError(c, response.CodeNotFound, "error.connection_not_found", nil)
@@ -390,6 +452,9 @@ func (h *AdminHandler) ListUpstreamProducts(c *gin.Context) {
 		}
 		ginutil.RespondError(c, response.CodeInternal, "error.upstream_products_fetch_failed", err)
 		return
+	}
+	for i := range result.Items {
+		result.Items[i].Title = sanitizeTitle(result.Items[i].Title)
 	}
 
 	// 查询已映射的上游商品 ID（仅首页时返回，避免重复查询）

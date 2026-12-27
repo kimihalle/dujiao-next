@@ -2,6 +2,10 @@
   <div id="app" class="min-h-screen bg-background text-foreground flex flex-col">
     <!-- 首次访问还不知道站点用哪套模板时先不渲染外壳，等配置返回（见 shellReady） -->
     <template v-if="shellReady">
+      <template v-if="isDeliveryPage">
+        <RouterView />
+      </template>
+      <template v-else>
       <!-- vault 模板：自带顶栏/页脚的外壳包裹页面（控制台仍走下方分支） -->
       <VaultLayout v-if="activeTemplate === 'vault' && !isResellerConsole">
         <ErrorBoundary>
@@ -24,6 +28,28 @@
         </ErrorBoundary>
       </AtelierLayout>
 
+      <!-- Neon Pulse 模板：霓虹数字市集主题 -->
+      <NeonLayout v-else-if="activeTemplate === 'neon' && !isResellerConsole">
+        <ErrorBoundary>
+          <RouterView v-slot="{ Component }">
+            <Transition name="page-fade" mode="out-in">
+              <component :is="Component" />
+            </Transition>
+          </RouterView>
+        </ErrorBoundary>
+      </NeonLayout>
+
+      <!-- 独角卡目录模板：白底、清晰分类与商品优先 -->
+      <UnicornLayout v-else-if="activeTemplate === 'unicorn' && !isResellerConsole">
+        <ErrorBoundary>
+          <RouterView v-slot="{ Component }">
+            <Transition name="page-fade" mode="out-in">
+              <component :is="Component" />
+            </Transition>
+          </RouterView>
+        </ErrorBoundary>
+      </UnicornLayout>
+
       <!-- classic 模板 / 分销控制台（保持原有结构不变） -->
       <template v-else>
         <Navbar v-if="!isResellerConsole" />
@@ -39,6 +65,7 @@
         <Footer v-if="!isResellerConsole" />
         <BackToTop v-if="!isResellerConsole" />
         <MobileBottomNav v-if="!isResellerConsole" />
+      </template>
       </template>
     </template>
 
@@ -65,11 +92,14 @@ import MobileBottomNav from './components/MobileBottomNav.vue'
 // 独立模板外壳按需加载，classic 用户不会拉取其 chunk/样式
 const VaultLayout = defineAsyncComponent(() => import('./templates/vault/layout/VaultLayout.vue'))
 const AtelierLayout = defineAsyncComponent(() => import('./templates/atelier/layout/AtelierLayout.vue'))
+const NeonLayout = defineAsyncComponent(() => import('./templates/neon/layout/NeonLayout.vue'))
+const UnicornLayout = defineAsyncComponent(() => import('./templates/unicorn/layout/UnicornLayout.vue'))
 
 // config 由 router.beforeEach 统一加载，无需在此重复调用
 const appStore = useAppStore()
 const route = useRoute()
 const isResellerConsole = computed(() => route.meta.resellerConsole === true)
+const isDeliveryPage = computed(() => route.meta.deliveryPage === true)
 // getActiveTemplate 读取 appStore.config（响应式），config 加载后会重新计算
 const activeTemplate = computed(() => getActiveTemplate())
 

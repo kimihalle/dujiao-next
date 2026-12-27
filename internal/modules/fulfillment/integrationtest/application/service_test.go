@@ -38,6 +38,7 @@ func setupFulfillmentServiceTestDB(t *testing.T) *gorm.DB {
 		&orderdomain.Order{},
 		&orderdomain.OrderItem{},
 		&fulfillmentdomain.Fulfillment{},
+		&fulfillmentdomain.DeliveryLink{},
 		&cardsecretdomain.Secret{},
 		&cardsecretdomain.Batch{},
 	); err != nil {
@@ -235,5 +236,44 @@ func TestFulfillmentRejectedWhenRefundCommitsBeforeDeliveryTransaction(t *testin
 				t.Fatalf("secret status want available got %s", secretAfter.Status)
 			}
 		})
+	}
+}
+
+func TestCreateDeliveryLinksPersistsFastAccsAccountDelivery(t *testing.T) {
+	db := setupFulfillmentServiceTestDB(t)
+	store := fulfillmentgormstore.New(db)
+	fulfillment := &fulfillmentdomain.Fulfillment{
+		OrderID: 9001, Type: constants.FulfillmentTypeUpstream, Status: constants.FulfillmentStatusDelivered,
+		LogisticsJSON: jsonmap.JSON{
+			"allow_downloads": true,
+			"accounts": []interface{}{map[string]interface{}{
+				"id": float64(254191234567890), "phone": "+15550000001", "twofa": "test-only-secret",
+			}},
+		},
+		DeliveredAt: func() *time.Time { now := time.Now(); return &now }(),
+		CreatedAt:   time.Now(), UpdatedAt: time.Now(),
+	}
+	if err := store.Create(fulfillment); err != nil {
+		t.Fatalf("create fulfillment: %v", err)
+	}
+
+	svc := New(Options{FulfillmentStore: store})
+	if err := svc.CreateDeliveryLinks(fulfillment.OrderID, 7, 731); err != nil {
+		t.Fatalf("create delivery links: %v", err)
+	}
+
+	stored, err := store.GetByOrderID(fulfillment.OrderID)
+	if err != nil {
+		t.Fatalf("reload fulfillment: %v", err)
+	}
+	if stored == nil || !strings.Contains(stored.Payload, "+15550000001----/2fa/") {
+		t.Fatalf("expected a phone and secure delivery URL in payload, got %q", stored.Payload)
+	}
+	var links []fulfillmentdomain.DeliveryLink
+	if err := db.Where("fulfillment_id = ?", fulfillment.ID).Find(&links).Error; err != nil {
+		t.Fatalf("load delivery links: %v", err)
+	}
+	if len(links) != 1 || links[0].ConnectionID != 7 || links[0].UpstreamOrderID != 731 {
+		t.Fatalf("unexpected delivery-link records: count=%d", len(links))
 	}
 }

@@ -2,6 +2,7 @@ package gormstore
 
 import (
 	"errors"
+	"time"
 
 	fulfillmentcontract "github.com/dujiao-next/internal/modules/fulfillment/contract"
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
@@ -48,4 +49,27 @@ func (r *Store) FindByOrderIDForUpdate(orderID uint) (*fulfillmentdomain.Fulfill
 		return nil, false, err
 	}
 	return &existing, true, nil
+}
+
+func (r *Store) CreateDeliveryLink(link *fulfillmentdomain.DeliveryLink) error {
+	return r.db.Create(link).Error
+}
+
+func (r *Store) GetDeliveryLinkByToken(token string) (*fulfillmentdomain.DeliveryLink, error) {
+	var link fulfillmentdomain.DeliveryLink
+	err := r.db.Where("token = ? AND revoked_at IS NULL", token).First(&link).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &link, nil
+}
+
+// UpdatePayload 更新交付文本。
+func (r *Store) UpdatePayload(fulfillmentID uint, payload string) error {
+	return r.db.Model(&fulfillmentdomain.Fulfillment{}).Where("id = ?", fulfillmentID).Updates(map[string]interface{}{
+		"payload": payload, "updated_at": time.Now(),
+	}).Error
 }

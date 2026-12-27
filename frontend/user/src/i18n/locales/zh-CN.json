@@ -66,6 +66,10 @@
     },
     "categoriesTitle": "按分类逛",
     "allCategories": "全部分类",
+    "allAnnouncements": "全部公告",
+    "productViewLabel": "商品展示方式",
+    "viewCards": "卡片",
+    "viewList": "列表",
     "footer": {
       "shop": "商城",
       "support": "支持",
@@ -74,7 +78,11 @@
       "faq": "常见问题",
       "payAlipay": "支付宝",
       "payWechat": "微信"
-    }
+    },
+    "scrollCategoriesPrevious": "向左滚动分类",
+    "scrollCategoriesNext": "向右滚动分类",
+    "expandCategory": "展开{name}子分类",
+    "collapseCategory": "收起{name}子分类"
   },
   "atelier": {
     "trustAuto": "7×24h 自动化秒级交付",
@@ -100,8 +108,78 @@
     "changelogTag": "UPDATES",
     "assurance": {
       "autoDesc": "支付完成后系统自动交付",
-      "manualDesc": "专人核验快速交付"
-    }
+      "manualDesc": "专人核验快速交付",
+      "upstreamDesc": "支付完成后系统自动交付。"
+    },
+    "upstreamShort": "自动交付"
+  },
+  "neon": {
+    "defaultBrand": "霓虹数字市集",
+    "localeShort": "简",
+    "heroEyebrow": "即买即用 · 数字好物精选",
+    "heroTitleLead": "DIGITAL",
+    "heroTitleAccent": "UNLOCKED.",
+    "heroDescription": "数字商品与服务，一站安心选购。清晰展示库存与规格，下单后快速交付。",
+    "heroButton": "探索全部商品",
+    "heroSideNote": "NEON / 数字好物",
+    "trustSecure": "安全结算 · 订单可追踪",
+    "trustFast": "自动发货 · 快速交付",
+    "searchButton": "搜索商品",
+    "searchHint": "从这里找商品",
+    "categoryEyebrow": "找到你的下一件好物",
+    "categoriesTitle": "按分类探索",
+    "categoryAction": "进入分类",
+    "allProducts": "查看全部商品",
+    "featuredEyebrow": "精选上架",
+    "featuredTitle": "热门商品",
+    "featuredDescription": "从人气数字商品开始，发现适合你的选择。",
+    "articleEyebrow": "灵感与指南",
+    "articlesTitle": "实用文章",
+    "articlesDescription": "了解商品详情、使用方式与最新动态。",
+    "readArticle": "阅读文章",
+    "footerTagline": "精选数字商品与服务，付款后快速交付。",
+    "footerNote": "为你的下一次数字体验而设计",
+    "footerRights": "安全选购 · 快速交付",
+    "catalogEyebrow": "数字好物目录",
+    "catalogDescription": "浏览分类，搜索商品，找到适合你的数字服务。",
+    "demoNotice": "本地演示商品，仅用于查看模板效果，不会写入商品库或创建订单。",
+    "demoProductLabel": "演示商品",
+    "demoDetailNotice": "这是本地视觉演示数据，不存在于商品库中，也不会创建真实订单。",
+    "demoAction": "仅供预览，暂不可购买",
+    "catalogCount": "共 {count} 件商品",
+    "allCategories": "全部商品"
+  },
+  "unicorn": {
+    "defaultBrand": "独角卡",
+    "localeShort": "简",
+    "heroEyebrow": "卡密 · 订阅 · 充值",
+    "heroTitleLead": "数字商品，",
+    "heroTitleAccent": "简单选购。",
+    "heroDescription": "卡密、订阅、软件授权与游戏充值，价格和库存清楚可见。",
+    "heroButton": "浏览全部商品",
+    "trustSecure": "安全结算 · 订单可追踪",
+    "trustFast": "自动发货 · 快速交付",
+    "searchButton": "搜索",
+    "searchHint": "从这里开始找",
+    "categoryEyebrow": "商品分类",
+    "categoriesTitle": "按分类挑选",
+    "categoryAction": "查看分类",
+    "allProducts": "查看全部商品",
+    "featuredEyebrow": "在售商品",
+    "featuredTitle": "精选上架",
+    "featuredDescription": "真实商品直接陈列在首页，库存、交付方式和价格一眼可见。",
+    "catalogEyebrow": "全部商品",
+    "catalogDescription": "搜索商品，筛选分类，选择适合你的数字服务。",
+    "catalogCount": "共 {count} 件商品",
+    "allCategories": "全部商品",
+    "demoNotice": "本地预览商品，仅用于查看前台效果。",
+    "demoProductLabel": "预览商品",
+    "demoDetailNotice": "这是本地预览数据，不会创建真实订单。",
+    "demoAction": "预览模式，暂不可购买",
+    "footerTagline": "数字商品自动交付平台。付款后快速收到凭证。",
+    "footerNote": "清楚的商品信息，简单的购买流程。",
+    "footerRights": "安全选购 · 快速交付",
+    "productInfo": "数字商品"
   },
   "breadcrumb": {
     "label": "面包屑导航",
@@ -193,10 +271,12 @@
       "inStock": "有库存",
       "lowStock": "库存紧张",
       "lowStockCount": "库存紧张（剩 {count}）",
+      "inStockCount": "库存 {count} 件",
       "outOfStock": "售罄"
     },
     "fulfillmentType": {
       "manual": "人工交付",
+      "upstream": "自动交付",
       "auto": "自动交付"
     },
     "filter": "筛选",
@@ -1690,6 +1770,7 @@
     "instructionsTitle": "使用说明",
     "fulfillmentTypes": {
       "manual": "人工交付",
+      "upstream": "自动交付",
       "auto": "自动交付"
     },
     "fulfillmentStatuses": {
@@ -1701,6 +1782,7 @@
     "fulfillmentDownload": "下载交付内容",
     "fulfillmentTotalLines": "共 {count} 条交付内容",
     "fulfillmentDownloading": "下载中...",
+    "fulfillmentPending": "交付内容正在生成，页面会自动更新。",
     "fulfillmentTruncatedHint": "当前仅显示前 100 条预览，请下载获取完整交付内容"
   },
   "guestOrders": {
@@ -1790,5 +1872,31 @@
     "label": "购买身份",
     "member": "会员购买",
     "guest": "游客可购"
+  },
+  "delivery": {
+    "eyebrow": "账号交付",
+    "title": "登录验证码",
+    "subtitle": "页面只显示验证码与 2FA，验证码会自动刷新。",
+    "refresh": "刷新",
+    "refreshing": "刷新中",
+    "codeLabel": "当前验证码",
+    "waiting": "等待验证码…",
+    "copy": "复制",
+    "copied": "已复制",
+    "phaseOpen": "验证码通道已开启",
+    "phaseClosed": "验证码通道已关闭",
+    "phaseWaiting": "等待验证码通道",
+    "secondsLeft": "剩余 {seconds} 秒",
+    "receivedAt": "收到时间：{time}",
+    "twofaLabel": "2FA 密钥",
+    "autoPolling": "每 {seconds} 秒自动刷新",
+    "openCode": "重新获取验证码",
+    "opening": "获取中…",
+    "openFailed": "获取验证码失败，请稍后重试",
+    "invalidTitle": "交付链接无效",
+    "invalidHint": "链接不存在、已失效或已被撤销。",
+    "retry": "重新加载",
+    "downloadTitle": "下载账号文件",
+    "downloadFailed": "下载失败，请稍后重试"
   }
 }

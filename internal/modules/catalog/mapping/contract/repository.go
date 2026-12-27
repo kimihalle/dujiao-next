@@ -72,12 +72,14 @@ type CategoryRepository interface {
 // ImportTxProductRepository 是导入事务内的本地商品写入端口。
 type ImportTxProductRepository interface {
 	Create(item *productdomain.Product) error
+	Update(item *productdomain.Product) error
 	QuickUpdate(id string, fields map[string]interface{}) error
 }
 
 // ImportTxSKURepository 是导入事务内的本地 SKU 写入端口。
 type ImportTxSKURepository interface {
 	Create(item *productdomain.ProductSKU) error
+	Update(item *productdomain.ProductSKU) error
 }
 
 // ImportTxMappingRepository 是导入事务内的映射写入端口。

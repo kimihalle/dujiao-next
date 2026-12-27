@@ -94,7 +94,7 @@
                 {{ t('orderDetail.childFulfillmentTitle') }}
               </h3>
               <Button
-                v-if="child.fulfillment?.status === 'delivered'"
+                v-if="child.fulfillment?.status === 'delivered' && (child.fulfillment.payload || fulfillmentDeliveryLines(child.fulfillment).length)"
                 size="sm"
                 class="h-8 rounded-[9px] bg-primary px-3.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
                 @click="$emit('copyFulfillment', child.fulfillment)"
@@ -140,6 +140,12 @@
                 </div>
               </div>
               <div
+                v-else-if="child.fulfillment.delivery_pending"
+                class="rounded-[12px] border bg-card p-3.5 text-xs text-muted-foreground"
+              >
+                {{ t('orderDetail.fulfillmentPending') }}
+              </div>
+              <div
                 v-else-if="child.fulfillment.payload"
                 class="break-all whitespace-pre-wrap rounded-[12px] border bg-card p-3.5 font-mono text-xs text-foreground"
               >
@@ -159,6 +165,7 @@
                 </div>
               </div>
             </div>
+            <div v-else-if="child.delivery_pending" class="text-xs text-muted-foreground">{{ t('orderDetail.fulfillmentPending') }}</div>
             <div v-else class="text-xs text-muted-foreground">{{ t('orderDetail.childFulfillmentEmpty') }}</div>
           </div>
         </div>
@@ -181,7 +188,7 @@
             {{ fulfillmentDownloading ? t('orderDetail.fulfillmentDownloading') : t('orderDetail.fulfillmentDownload') }}
           </Button>
           <Button
-            v-if="order.fulfillment.status === 'delivered' && !isFulfillmentTruncated(order.fulfillment)"
+            v-if="order.fulfillment.status === 'delivered' && !isFulfillmentTruncated(order.fulfillment) && (order.fulfillment.payload || fulfillmentDeliveryLines(order.fulfillment).length)"
             size="sm"
             class="h-8.5 rounded-[9px] bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
             @click="$emit('copyFulfillment', order.fulfillment)"
@@ -216,6 +223,12 @@
         <div v-for="(line, index) in fulfillmentDeliveryLines(order.fulfillment)" :key="`at-order-f-${index}`">
           {{ line }}
         </div>
+      </div>
+      <div
+        v-else-if="order.fulfillment.delivery_pending"
+        class="mt-3.5 rounded-[14px] border bg-background p-4 text-sm text-muted-foreground"
+      >
+        {{ t('orderDetail.fulfillmentPending') }}
       </div>
       <div
         v-else

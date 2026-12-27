@@ -15,7 +15,7 @@
           <Download /> {{ downloading ? t('orderDetail.fulfillmentDownloading') : t('orderDetail.fulfillmentDownload') }}
         </Button>
         <Button
-          v-if="fulfillment.status === 'delivered' && !isFulfillmentTruncated(fulfillment)"
+          v-if="fulfillment.status === 'delivered' && !isFulfillmentTruncated(fulfillment) && (fulfillment.payload || fulfillmentDeliveryLines(fulfillment).length)"
           type="button"
           :variant="fulfillmentCopied ? 'default' : 'outline'"
           size="sm"
@@ -38,6 +38,9 @@
     </template>
     <div v-else-if="fulfillmentDeliveryLines(fulfillment).length" class="mt-1 grid gap-0.5 rounded-sm border bg-secondary p-3 font-mono text-[12.5px] text-muted-foreground">
       <div v-for="(line, index) in fulfillmentDeliveryLines(fulfillment)" :key="index" class="whitespace-pre-wrap break-all">{{ line }}</div>
+    </div>
+    <div v-else-if="fulfillment.delivery_pending" class="mt-1 rounded-sm border bg-secondary p-3 text-sm text-muted-foreground">
+      {{ t('orderDetail.fulfillmentPending') }}
     </div>
     <pre v-else class="mt-1 whitespace-pre-wrap break-all rounded-sm border bg-secondary p-3 font-mono text-[12.5px] text-muted-foreground">{{ fulfillment.payload }}</pre>
 

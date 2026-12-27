@@ -327,27 +327,9 @@ export interface AdminAffiliateSetting {
   withdraw_channels: string[]
 }
 
-export interface ComplianceStatus {
-  acknowledged: boolean
-  acknowledged_at?: string
-  acknowledged_by_admin_id?: number
-  acknowledged_by_username?: string
-  version?: string
-}
-
-export interface ComplianceAcknowledgePayload {
-  segment1: string
-  segment2: string
-  segment3: string
-}
-
 export const adminAPI = {
   login: (data: AdminLoginRequest) => api.post('/admin/login', data),
   verify2FA: (data: Verify2FAPayload) => api.post('/admin/login/verify-2fa', data),
-  // 合规声明
-  getComplianceStatus: () => api.get('/admin/compliance/status'),
-  acknowledgeCompliance: (data: ComplianceAcknowledgePayload) =>
-    api.post('/admin/compliance/acknowledge', data),
   get2FAStatus: () => api.get('/admin/2fa/status'),
   setup2FA: () => api.post('/admin/2fa/setup', {}),
   enable2FA: (data: { code: string }) => api.post('/admin/2fa/enable', data),
@@ -636,12 +618,15 @@ export const adminAPI = {
   updateSiteConnection: (id: number, data: Partial<AdminSiteConnection>) => api.put(`/admin/site-connections/${id}`, data),
   deleteSiteConnection: (id: number) => api.delete(`/admin/site-connections/${id}`),
   pingSiteConnection: (id: number) => api.post(`/admin/site-connections/${id}/ping`),
+  fastAccsAction: (id: number, data: Record<string, unknown>, blob = false) => api.post(`/admin/site-connections/${id}/fast-accs/actions`, data, blob ? { blob: true } : undefined),
   updateSiteConnectionStatus: (id: number, data: { is_active?: boolean; status?: string }) => api.put(`/admin/site-connections/${id}/status`, data),
   reapplyConnectionMarkup: (id: number) => api.post(`/admin/site-connections/${id}/reapply-markup`),
+  refreshSiteConnectionExchangeRate: (id: number, quote = 'CNY') => api.post(`/admin/site-connections/${id}/exchange-rate/refresh`, undefined, { params: { quote } }),
   // Product Mappings
   getProductMappings: (params?: Record<string, unknown>) => api.get('/admin/product-mappings', { params }),
   getProductMapping: (id: number) => api.get(`/admin/product-mappings/${id}`),
   importUpstreamProduct: (data: Record<string, unknown>) => api.post('/admin/product-mappings/import', data),
+  importUpstreamProductByRef: (data: Record<string, unknown>) => api.post('/admin/product-mappings/import-by-ref', data),
   batchImportUpstreamProducts: (data: Record<string, unknown>) => api.post('/admin/product-mappings/batch-import', data),
   syncProductMapping: (id: number) => api.post(`/admin/product-mappings/${id}/sync`),
   updateProductMappingStatus: (id: number, data: { is_active: boolean }) => api.put(`/admin/product-mappings/${id}/status`, data),

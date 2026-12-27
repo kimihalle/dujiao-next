@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/dujiao-next/internal/htmltext"
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
@@ -136,6 +137,9 @@ func (h *AdminProductHandler) GetAdminProducts(c *gin.Context) {
 	}
 
 	h.applyUpstreamDisplayTypes(products)
+	for i := range products {
+		sanitizeAdminProductTitle(&products[i])
+	}
 
 	pagination := response.BuildPagination(page, pageSize, total)
 	response.SuccessWithPage(c, products, pagination)
@@ -188,7 +192,7 @@ func (h *AdminProductHandler) GetAdminProduct(c *gin.Context) {
 
 	h.applyUpstreamDisplayTypes(temp)
 	*product = temp[0]
-
+	sanitizeAdminProductTitle(product)
 	response.Success(c, product)
 }
 
@@ -234,6 +238,7 @@ type CreateProductRequest struct {
 	MaxPurchaseQuantity *int                     `json:"max_purchase_quantity"`
 	StockDisplayMode    string                   `json:"stock_display_mode"`
 	FulfillmentType     string                   `json:"fulfillment_type"`
+	BlockTXTDownload    *bool                    `json:"block_txt_download"`
 	ManualStockTotal    *int                     `json:"manual_stock_total"`
 	SKUs                []ProductSKURequest      `json:"skus"`
 	PaymentChannelIDs   []uint                   `json:"payment_channel_ids"`
@@ -351,6 +356,7 @@ func toCreateProductInput(req *CreateProductRequest) (productwrite.CreateProduct
 		MaxPurchaseQuantity:     req.MaxPurchaseQuantity,
 		StockDisplayMode:        req.StockDisplayMode,
 		FulfillmentType:         req.FulfillmentType,
+		BlockTXTDownload:        req.BlockTXTDownload,
 		ManualStockTotal:        req.ManualStockTotal,
 		SKUs:                    skus,
 		PaymentChannelIDs:       req.PaymentChannelIDs,
@@ -433,6 +439,7 @@ func (h *AdminProductHandler) CreateProduct(c *gin.Context) {
 		return
 	}
 
+	sanitizeAdminProductTitle(product)
 	response.Success(c, product)
 }
 
@@ -514,6 +521,7 @@ func (h *AdminProductHandler) UpdateProduct(c *gin.Context) {
 		return
 	}
 
+	sanitizeAdminProductTitle(product)
 	response.Success(c, product)
 }
 
@@ -557,6 +565,7 @@ func (h *AdminProductHandler) UpdateProductWholesalePrices(c *gin.Context) {
 		return
 	}
 
+	sanitizeAdminProductTitle(product)
 	response.Success(c, product)
 }
 
@@ -599,7 +608,15 @@ func (h *AdminProductHandler) QuickUpdateProduct(c *gin.Context) {
 		return
 	}
 
+	sanitizeAdminProductTitle(product)
 	response.Success(c, product)
+}
+
+func sanitizeAdminProductTitle(product *productdomain.Product) {
+	if product == nil {
+		return
+	}
+	product.TitleJSON = htmltext.StripMapToPlainText(product.TitleJSON)
 }
 
 // applyUpstreamDisplayTypes 将 upstream 类型商品的 FulfillmentType 替换为上游的实际交付类型，并填充库存字段

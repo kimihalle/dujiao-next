@@ -160,7 +160,7 @@
                 <div class="flex items-center justify-between mb-3">
                   <h3 class="text-sm font-semibold text-foreground">{{
                     t('orderDetail.childFulfillmentTitle') }}</h3>
-                  <Button v-if="child.fulfillment?.status === 'delivered'" size="sm"
+                  <Button v-if="child.fulfillment?.status === 'delivered' && (child.fulfillment.payload || fulfillmentDeliveryLines(child.fulfillment).length)" size="sm"
                     @click="handleCopyFulfillment(child.fulfillment)">
                     <Copy v-if="!fulfillmentCopied" class="w-3.5 h-3.5" :stroke-width="2" />
                     <Check v-else class="w-3.5 h-3.5" :stroke-width="2" />
@@ -191,6 +191,10 @@
                     class="mt-3 rounded-2xl bg-secondary/60 p-4 text-sm text-muted-foreground space-y-1 break-all overflow-hidden">
                     <div v-for="(line, index) in fulfillmentDeliveryLines(child.fulfillment)" :key="`child-fulfillment-${child.id}-${index}`">{{ line }}</div>
                   </div>
+                  <div v-else-if="child.fulfillment.delivery_pending"
+                    class="mt-3 rounded-2xl bg-secondary/60 p-4 text-sm text-muted-foreground">
+                    {{ t('orderDetail.fulfillmentPending') }}
+                  </div>
                   <div v-else-if="child.fulfillment.payload"
                     class="mt-3 rounded-2xl bg-secondary/60 p-4 text-sm text-muted-foreground whitespace-pre-wrap break-all overflow-hidden">
                     {{ child.fulfillment.payload }}
@@ -207,6 +211,7 @@
                     </div>
                   </div>
                 </div>
+                <div v-else-if="child.delivery_pending" class="text-sm text-muted-foreground">{{ t('orderDetail.fulfillmentPending') }}</div>
                 <div v-else class="text-sm text-muted-foreground">{{ t('orderDetail.childFulfillmentEmpty') }}</div>
               </div>
             </div>
@@ -224,7 +229,7 @@
                 <Download class="w-4 h-4" :stroke-width="2" />
                 {{ fulfillmentDownloading ? t('orderDetail.fulfillmentDownloading') : t('orderDetail.fulfillmentDownload') }}
               </Button>
-              <Button v-if="order.fulfillment.status === 'delivered' && !isFulfillmentTruncated(order.fulfillment)"
+              <Button v-if="order.fulfillment.status === 'delivered' && !isFulfillmentTruncated(order.fulfillment) && (order.fulfillment.payload || fulfillmentDeliveryLines(order.fulfillment).length)"
                 @click="handleCopyFulfillment(order.fulfillment)">
                 <Copy v-if="!fulfillmentCopied" class="w-4 h-4" :stroke-width="2" />
                 <Check v-else class="w-4 h-4" :stroke-width="2" />
@@ -246,6 +251,10 @@
           <div v-else-if="fulfillmentDeliveryLines(order.fulfillment).length"
             class="mt-4 rounded-2xl bg-secondary/60 p-4 text-sm text-muted-foreground space-y-1 break-all overflow-hidden">
             <div v-for="(line, index) in fulfillmentDeliveryLines(order.fulfillment)" :key="`fulfillment-${order.order_no || 'order'}-${index}`">{{ line }}</div>
+          </div>
+          <div v-else-if="order.fulfillment.delivery_pending"
+            class="mt-4 rounded-2xl bg-secondary/60 p-4 text-sm text-muted-foreground">
+            {{ t('orderDetail.fulfillmentPending') }}
           </div>
           <div v-else
             class="mt-4 rounded-2xl bg-secondary/60 p-4 text-sm text-muted-foreground whitespace-pre-wrap break-all overflow-hidden">

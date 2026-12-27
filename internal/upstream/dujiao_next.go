@@ -32,13 +32,12 @@ const (
 )
 
 // 客户端节流参数（包级变量，测试可覆盖）。
-// 上游默认限流是每个 Key 60 次/分钟。补充间隔 1250ms 即约 48 次/分钟，
-// 加上 10 次突发额度，第一分钟最多发出 58 次，压在 60 次/分钟以下；
-// 突发额度用来覆盖「打开导入弹窗同时请求列表 + 分类 + 统计」这类正常操作，
-// 又不会在批量翻页导入时先把额度打满、触发上游封禁。
+// 上游除了每个 Key 60 次/分钟外，还会拒绝同一 Key 在同一秒内重复使用签名
+// （签名协议的时间戳精度只有秒）。因此不能设置突发额度。1.05 秒间隔
+// 每分钟最多发送 58 次（含首个突发请求），兼顾限流与批量目录统计时长。
 var (
-	upstreamRequestBurst    = 10
-	upstreamRequestInterval = 1250 * time.Millisecond
+	upstreamRequestBurst    = 1
+	upstreamRequestInterval = 1050 * time.Millisecond
 )
 
 // SetRequestPacing 覆盖客户端节流参数并返回还原函数。
@@ -195,16 +194,22 @@ func (a *DujiaoNextAdapter) ListCategories(ctx context.Context) (*CategoryListRe
 
 // ListProducts 拉取上游商品列表
 func (a *DujiaoNextAdapter) ListProducts(ctx context.Context, opts ListProductsOpts) (*ProductListResult, error) {
-	path := fmt.Sprintf("/api/v1/upstream/products?page=%d&page_size=%d", opts.Page, opts.PageSize)
+	query := url.Values{}
+	query.Set("page", strconv.Itoa(opts.Page))
+	query.Set("page_size", strconv.Itoa(opts.PageSize))
+	if strings.TrimSpace(opts.Search) != "" {
+		query.Set("search", strings.TrimSpace(opts.Search))
+	}
 	if opts.CategoryID != 0 {
-		path += fmt.Sprintf("&category_id=%d", opts.CategoryID)
+		query.Set("category_id", strconv.FormatUint(uint64(opts.CategoryID), 10))
 	}
 	if opts.UpdatedAfter != nil {
-		path += "&updated_after=" + opts.UpdatedAfter.Format(time.RFC3339)
+		query.Set("updated_after", opts.UpdatedAfter.Format(time.RFC3339))
 	}
 	if opts.IncludeInactive {
-		path += "&include_inactive=true"
+		query.Set("include_inactive", "true")
 	}
+	path := "/api/v1/upstream/products?" + query.Encode()
 	var result ProductListResult
 	if err := a.doRequest(ctx, http.MethodGet, path, nil, &result); err != nil {
 		return nil, err
@@ -395,8 +400,14 @@ func (a *DujiaoNextAdapter) doRequest(ctx context.Context, method, path string, 
 			return fmt.Errorf("create request: %w", err)
 		}
 
+		timestampText := fmt.Sprintf("%d", timestamp)
+		// Login-Cart is the canonical header family; keep the legacy headers for
+		// older Dujiao-Next-compatible upstreams.
+		req.Header.Set(HeaderLoginCartApiKey, a.apiKey)
+		req.Header.Set(HeaderLoginCartTimestamp, timestampText)
+		req.Header.Set(HeaderLoginCartSignature, signature)
 		req.Header.Set(HeaderApiKey, a.apiKey)
-		req.Header.Set(HeaderTimestamp, fmt.Sprintf("%d", timestamp))
+		req.Header.Set(HeaderTimestamp, timestampText)
 		req.Header.Set(HeaderSignature, signature)
 		if bodyBytes != nil {
 			req.Header.Set("Content-Type", "application/json")

@@ -44,7 +44,13 @@ const form = reactive({
   price_rounding_mode: 'none',
   auto_sync_price: 'false',
 })
+const isSingleApiKeyProtocol = computed(() => form.protocol === 'fast-accs' || form.protocol === 'ooeex')
 const reapplyingId = ref<number | null>(null)
+const siteCurrency = ref('CNY')
+const exchangeRateBase = ref('USD')
+const exchangeRateDate = ref('')
+const exchangeRateLoadingId = ref<number | null>(null)
+const autoRefreshedExchangeRates = new Set<number>()
 
 // 按上游分类加价：键为上游分类 ID，值为输入框内容（空表示沿用默认加价）
 interface UpstreamCategoryItem {
@@ -112,9 +118,61 @@ const loadUpstreamCategories = async () => {
 const siteConnectionSchema = {
   name: [rules.required()],
   base_url: [rules.required(), rules.url()],
-  api_key: [rules.required()],
 }
 const { errors, validate, clearErrors } = useFormValidation(siteConnectionSchema)
+let originalProtocol = 'dujiao-next'
+
+const handleProtocolChange = (value: unknown) => {
+  const nextProtocol = String(value || 'dujiao-next')
+  if (nextProtocol !== form.protocol) {
+    form.api_key = ''
+    form.api_secret = ''
+  }
+  form.protocol = nextProtocol
+  if (form.protocol === 'fast-accs' && (!form.base_url || form.base_url === 'https://ooeex.com/api/v1')) form.base_url = 'https://fast-accs.com/api/v1'
+  if (form.protocol === 'ooeex' && (!form.base_url || form.base_url === 'https://fast-accs.com/api/v1')) form.base_url = 'https://ooeex.com/api/v1'
+}
+
+const refreshExchangeRateForConnection = async (id: number, options: { silent?: boolean } = {}) => {
+  if (!siteCurrency.value || exchangeRateLoadingId.value === id) return null
+  exchangeRateLoadingId.value = id
+  try {
+    const response = await adminAPI.refreshSiteConnectionExchangeRate(id, siteCurrency.value)
+    const data = response.data?.data as { base?: string; quote?: string; rate?: number; date?: string } | undefined
+    const rate = Number(data?.rate)
+    if (!Number.isFinite(rate) || rate <= 0) throw new Error(t('siteConnections.form.exchangeRateInvalid'))
+    exchangeRateBase.value = String(data?.base || 'USD')
+    exchangeRateDate.value = String(data?.date || '')
+    const connection = connections.value.find((item) => item.id === id)
+    if (connection) connection.exchange_rate = rate
+    if (editingId.value === id) form.exchange_rate = rate
+    autoRefreshedExchangeRates.add(id)
+    if (!options.silent) notifySuccess(t('siteConnections.form.exchangeRateFetched', { rate, base: exchangeRateBase.value, currency: siteCurrency.value }))
+    return data
+  } catch (err: any) {
+    if (!options.silent) notifyError(t('siteConnections.form.exchangeRateFailed') + ': ' + (err?.response?.data?.message || err?.message || ''))
+    return null
+  } finally {
+    if (exchangeRateLoadingId.value === id) exchangeRateLoadingId.value = null
+  }
+}
+
+const refreshDefaultExchangeRates = async () => {
+  const candidates = connections.value.filter((conn) =>
+    conn.protocol !== 'fast-accs' && !autoRefreshedExchangeRates.has(conn.id) && Number(conn.exchange_rate ?? 1) === 1,
+  )
+  for (const connection of candidates) await refreshExchangeRateForConnection(connection.id, { silent: true })
+}
+
+const fetchSiteCurrency = async () => {
+  try {
+    const response = await adminAPI.getSettings({ key: 'site_config' })
+    const value = String((response.data?.data as Record<string, unknown> | undefined)?.currency || 'CNY').trim().toUpperCase()
+    if (/^[A-Z]{3}$/.test(value)) siteCurrency.value = value
+  } catch {
+    siteCurrency.value = 'CNY'
+  }
+}
 
 const fetchConnections = async (page = 1) => {
   loading.value = true
@@ -131,6 +189,7 @@ const fetchConnections = async (page = 1) => {
       pagination.total = p.total
       pagination.total_page = p.total_page
     }
+    void refreshDefaultExchangeRates()
   } catch {
     connections.value = []
   } finally {
@@ -171,6 +230,7 @@ const resetForm = () => {
 
 const openCreateModal = () => {
   isEditing.value = false
+  originalProtocol = 'dujiao-next'
   editingId.value = null
   clearErrors()
   resetForm()
@@ -179,6 +239,7 @@ const openCreateModal = () => {
 
 const openEditModal = (conn: AdminSiteConnection) => {
   isEditing.value = true
+  originalProtocol = conn.protocol || 'dujiao-next'
   editingId.value = conn.id
   Object.assign(form, {
     name: conn.name || '',
@@ -208,6 +269,7 @@ const openEditModal = (conn: AdminSiteConnection) => {
   resetCategoryMarkups(conn.category_markups)
   pricingSnapshot = pricingKey(buildPayload())
   showModal.value = true
+  if (form.protocol !== 'fast-accs') void refreshExchangeRateForConnection(conn.id, { silent: true })
 }
 
 const closeModal = () => {
@@ -223,7 +285,7 @@ const buildPayload = () => {
   return {
     name: form.name,
     base_url: form.base_url,
-    api_key: form.api_key,
+    api_key: isSingleApiKeyProtocol.value ? '' : form.api_key,
     api_secret: form.api_secret,
     protocol: form.protocol,
     callback_url: form.callback_url,
@@ -267,6 +329,18 @@ const pricingKey = (p: ReturnType<typeof buildPayload>) =>
 
 const handleSubmit = async () => {
   if (!validate({ ...form } as Record<string, unknown>)) return
+  if (!isSingleApiKeyProtocol.value && !form.api_key.trim()) {
+    notifyError(t('siteConnections.form.apiKeyRequired'))
+    return
+  }
+  if (isSingleApiKeyProtocol.value && !form.api_secret.trim() && (!isEditing.value || originalProtocol !== form.protocol)) {
+    notifyError(t(form.protocol === 'ooeex' ? 'siteConnections.form.ooeexApiKeyRequired' : 'siteConnections.form.apiSecretRequired'))
+    return
+  }
+  if (form.protocol === 'dujiao-next' && isEditing.value && (originalProtocol === 'fast-accs' || originalProtocol === 'ooeex') && !form.api_secret.trim()) {
+    notifyError(t('siteConnections.form.apiSecretRequired'))
+    return
+  }
   try {
     const payload = buildPayload()
     let savedId = editingId.value
@@ -275,6 +349,10 @@ const handleSubmit = async () => {
     } else {
       const res = await adminAPI.createSiteConnection(payload)
       savedId = (res.data?.data as { id?: number } | undefined)?.id ?? null
+    }
+    if (savedId && payload.protocol !== 'fast-accs') {
+      const refreshed = await refreshExchangeRateForConnection(savedId, { silent: true })
+      if (!refreshed) notifyError(t('siteConnections.form.exchangeRateFailed'))
     }
     closeModal()
     fetchConnections(isEditing.value ? pagination.page : 1)
@@ -302,8 +380,18 @@ const handleSubmit = async () => {
 const handlePing = async (conn: AdminSiteConnection) => {
   pingingId.value = conn.id
   try {
-    await adminAPI.pingSiteConnection(conn.id)
-    notifySuccess(t('siteConnections.ping.success'))
+    const response = await adminAPI.pingSiteConnection(conn.id)
+    const ping = response.data?.data as { site_name?: string; balance?: string; currency?: string } | undefined
+    if (ping?.balance !== undefined) {
+      notifySuccess(t('siteConnections.ping.successWithBalance', {
+        site: ping.site_name || conn.name,
+        balance: ping.balance,
+        currency: ping.currency || 'USD',
+      }))
+    } else {
+      notifySuccess(t('siteConnections.ping.success'))
+    }
+    if (conn.protocol !== 'fast-accs') await refreshExchangeRateForConnection(conn.id, { silent: true })
     fetchConnections(pagination.page)
   } catch (err: any) {
     notifyError(t('siteConnections.ping.failed') + ': ' + (err?.response?.data?.message || err?.message || ''))
@@ -381,7 +469,8 @@ const formatTime = (raw?: string) => {
   return d.toLocaleString()
 }
 
-onMounted(() => {
+onMounted(async () => {
+  await fetchSiteCurrency()
   fetchConnections()
 })
 </script>
@@ -494,32 +583,36 @@ onMounted(() => {
             </div>
             <div class="md:col-span-2">
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.baseUrl') }}</label>
-              <Input v-model="form.base_url" required :placeholder="t('siteConnections.form.baseUrlPlaceholder')" />
+              <Input v-model="form.base_url" required :placeholder="form.protocol === 'fast-accs' ? t('siteConnections.form.fastAccsBaseUrlPlaceholder') : (form.protocol === 'ooeex' ? t('siteConnections.form.ooeexBaseUrlPlaceholder') : t('siteConnections.form.baseUrlPlaceholder'))" />
+              <p v-if="!isSingleApiKeyProtocol" class="mt-1 text-xs text-muted-foreground">{{ t('siteConnections.form.baseUrlHint') }}</p>
               <p v-if="errors.base_url" class="text-xs text-destructive mt-1">{{ errors.base_url }}</p>
             </div>
-            <div>
+            <div v-if="!isSingleApiKeyProtocol">
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.apiKey') }}</label>
               <Input v-model="form.api_key" :placeholder="t('siteConnections.form.apiKeyPlaceholder')" />
-              <p v-if="errors.api_key" class="text-xs text-destructive mt-1">{{ errors.api_key }}</p>
             </div>
-            <div>
-              <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.apiSecret') }}</label>
-              <Input v-model="form.api_secret" type="password" :placeholder="t('siteConnections.form.apiSecretPlaceholder')" />
+            <div :class="isSingleApiKeyProtocol ? 'md:col-span-2' : ''">
+              <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ form.protocol === 'fast-accs' ? t('siteConnections.form.fastAccsApiKey') : (form.protocol === 'ooeex' ? t('siteConnections.form.ooeexApiKey') : t('siteConnections.form.apiSecret')) }}</label>
+              <Input v-model="form.api_secret" type="password" :placeholder="form.protocol === 'fast-accs' ? t('siteConnections.form.fastAccsApiKeyPlaceholder') : (form.protocol === 'ooeex' ? t('siteConnections.form.ooeexApiKeyPlaceholder') : t('siteConnections.form.apiSecretPlaceholder'))" autocomplete="new-password" />
+              <p v-if="isSingleApiKeyProtocol" class="mt-1 text-xs text-muted-foreground">{{ form.protocol === 'ooeex' ? t('siteConnections.form.ooeexApiKeyHint') : t('siteConnections.form.singleApiKeyHint') }}</p>
             </div>
             <div>
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.protocol') }}</label>
-              <Select v-model="form.protocol">
+              <Select :model-value="form.protocol" @update:model-value="handleProtocolChange">
                 <SelectTrigger class="h-9 w-full">
                   <SelectValue :placeholder="t('siteConnections.form.protocolPlaceholder')" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="dujiao-next">dujiao-next</SelectItem>
+                  <SelectItem value="dujiao-next">{{ t('siteConnections.form.protocolDujiaoNext') }}</SelectItem>
+                  <SelectItem value="fast-accs">Fast accs shop</SelectItem>
+                  <SelectItem value="ooeex">OOEEX</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div>
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.callbackUrl') }}</label>
               <Input v-model="form.callback_url" :placeholder="t('siteConnections.form.callbackUrlPlaceholder')" />
+              <p v-if="!isSingleApiKeyProtocol" class="mt-1 text-xs text-muted-foreground">{{ t('siteConnections.form.callbackUrlHint') }}</p>
             </div>
             <div>
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.retryMax') }}</label>
@@ -535,9 +628,15 @@ onMounted(() => {
             <h3 class="mb-3 text-sm font-medium text-foreground">{{ t('siteConnections.form.markupSection') }}</h3>
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
-                <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.exchangeRate') }}</label>
-                <Input v-model.number="form.exchange_rate" type="number" step="0.000001" min="0" placeholder="1" />
-                <p class="mt-1 text-xs text-muted-foreground">{{ t('siteConnections.form.exchangeRateHint') }}</p>
+                <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.exchangeRate', { base: exchangeRateBase, currency: siteCurrency }) }}</label>
+                <div class="flex gap-2">
+                  <Input v-model.number="form.exchange_rate" type="number" step="0.000001" min="0" placeholder="1" />
+                  <Button type="button" variant="outline" class="shrink-0" :disabled="!isEditing || exchangeRateLoadingId === editingId || form.protocol === 'fast-accs'" @click="editingId && refreshExchangeRateForConnection(editingId)">
+                    {{ exchangeRateLoadingId === editingId ? t('siteConnections.form.exchangeRateRefreshing') : t('siteConnections.form.refreshExchangeRate') }}
+                  </Button>
+                </div>
+                <p class="mt-1 text-xs text-muted-foreground">{{ t('siteConnections.form.exchangeRateHint', { base: exchangeRateBase, currency: siteCurrency }) }}</p>
+                <p v-if="exchangeRateDate" class="mt-1 text-[11px] text-muted-foreground">{{ t('siteConnections.form.exchangeRateDate', { date: exchangeRateDate }) }}</p>
               </div>
               <div>
                 <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.priceMarkupPercent') }}</label>
@@ -560,7 +659,7 @@ onMounted(() => {
                   </SelectContent>
                 </Select>
               </div>
-              <div>
+              <div v-if="form.protocol !== 'fast-accs'">
                 <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.autoSyncPrice') }}</label>
                 <Select v-model="form.auto_sync_price">
                   <SelectTrigger class="h-9 w-full">
@@ -575,7 +674,7 @@ onMounted(() => {
               </div>
             </div>
 
-            <div class="mt-4">
+            <div v-if="form.protocol !== 'fast-accs'" class="mt-4">
               <div class="flex items-center justify-between gap-2">
                 <label class="block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.categoryMarkups') }}</label>
                 <Button

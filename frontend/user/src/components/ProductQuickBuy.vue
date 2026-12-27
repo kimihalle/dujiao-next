@@ -91,7 +91,7 @@
                 </h3>
 
                 <div class="mt-1.5 flex flex-wrap items-center gap-1">
-                  <Badge :variant="product.fulfillment_type === 'auto' ? 'info' : 'neutral'" size="xs">
+                  <Badge :variant="product.fulfillment_type !== 'manual' ? 'info' : 'neutral'" size="xs">
                     {{ getFulfillmentTypeLabel(product.fulfillment_type) }}
                   </Badge>
                   <Badge :variant="getStockBadgeVariant(product.stock_status)" size="xs">

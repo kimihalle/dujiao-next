@@ -71,10 +71,22 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 		s.rejectProcurement(procOrder, fmt.Sprintf("no sku mapping for local sku %d", item.SKUID))
 		return nil // 永久性错误，不重试
 	}
+	productRef := ""
+	if refReader, ok := s.skuMapRepo.(procurementcontract.ExternalSKURefReader); ok {
+		ref, refFound, refErr := refReader.FindUpstreamSKURef(item.SKUID)
+		if refErr != nil {
+			s.markProcurementError(procOrder, fmt.Sprintf("lookup upstream product reference failed: %v", refErr))
+			return fmt.Errorf("lookup upstream product reference: %w", refErr)
+		}
+		if refFound {
+			productRef = strings.TrimSpace(ref)
+		}
+	}
 
 	// 构建上游请求
 	req := procurementcontract.CreateOrderRequest{
 		SKUID:             upstreamSKUID,
+		ProductRef:        productRef,
 		Quantity:          item.Quantity,
 		DownstreamOrderNo: localOrder.OrderNo,
 		TraceID:           procOrder.TraceID,
@@ -135,6 +147,11 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 	_ = s.orderRepo.UpdateStatus(localOrder.ID, constants.OrderStatusFulfilling, map[string]interface{}{
 		"updated_at": now,
 	})
+	if strings.EqualFold(resp.Status, "delivered") || strings.EqualFold(resp.Status, "ready") || strings.EqualFold(resp.Status, "completed") {
+		if resp.Fulfillment != nil {
+			return s.HandleUpstreamCallback(procOrder.ID, "delivered", resp.Fulfillment)
+		}
+	}
 
 	// 入队轮询任务（30s 延迟，作为回调的 fallback）
 	if s.queue != nil {
@@ -304,14 +321,29 @@ func (s *Service) handleSubmitFailure(procOrder *procurementdomain.Order, connec
 // isRetryableErrorCode 判断上游错误码是否可重试
 func isRetryableErrorCode(code string) bool {
 	nonRetryable := map[string]bool{
+		"bad_request":          true,
+		"invalid_callback_url": true,
+		"invalid_signature":    true,
+		"invalid_api_key":      true,
+		"invalid_timestamp":    true,
+		"timestamp_expired":    true,
+		"missing_auth_headers": true,
+		"user_disabled":        true,
+		"ip_not_allowed":       true,
 		"insufficient_balance": true,
+		"spend_limit_exceeded": true,
+		"max_total_exceeded":   true,
+		"insufficient_stock":   true,
 		"payment_failed":       true,
+		"product_not_found":    true,
+		"order_not_found":      true,
 		"product_unavailable":  true,
 		"sku_unavailable":      true,
 		"invalid_request":      true,
 		"unauthorized":         true,
 		"forbidden":            true,
 		"duplicate_order":      true,
+		"cancel_not_allowed":   true,
 		"product_out_of_stock": true,
 	}
 	return !nonRetryable[strings.ToLower(strings.TrimSpace(code))]

@@ -1,6 +1,8 @@
 export function getImageUrl(path: string | undefined | null): string {
   if (!path) return ''
 
+  if (path.startsWith('/category-icons/') || path.startsWith('/banner-presets/')) return path
+
   if (path.startsWith('http://') || path.startsWith('https://')) {
     return path
   }

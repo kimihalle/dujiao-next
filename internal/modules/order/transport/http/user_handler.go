@@ -405,6 +405,11 @@ func enrichOrderWithRefundRecords(refunds RefundRecordDirectory, order *orderdom
 }
 
 func respondFulfillmentDownload(c *gin.Context, order *orderdomain.Order) {
+	c.Header("Cache-Control", "private, no-store")
+	if order.BlocksTXTDownload() {
+		ginutil.RespondError(c, response.CodeForbidden, "error.fulfillment_download_blocked", nil)
+		return
+	}
 	payload := collectFulfillmentPayload(order)
 	if payload == "" {
 		ginutil.RespondError(c, response.CodeNotFound, "error.fulfillment_not_found", nil)

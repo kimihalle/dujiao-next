@@ -1,6 +1,7 @@
 package presenter
 
 import (
+	"regexp"
 	"strings"
 	"time"
 
@@ -10,6 +11,8 @@ import (
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/jsonslice"
 	"github.com/dujiao-next/internal/shared/money"
+
+	"github.com/google/uuid"
 )
 
 // OrderSummary 订单列表响应（精简字段）
@@ -63,29 +66,37 @@ func NewOrderSummaryList(orders []orderdomain.Order) []OrderSummary {
 
 // OrderDetail 订单详情响应（完整字段）
 type OrderDetail struct {
-	OrderNo                  string            `json:"order_no"`
-	GuestEmail               string            `json:"guest_email,omitempty"`
-	GuestLocale              string            `json:"guest_locale,omitempty"`
-	Status                   string            `json:"status"`
-	Currency                 string            `json:"currency"`
-	OriginalAmount           money.Amount      `json:"original_amount"`
-	DiscountAmount           money.Amount      `json:"discount_amount"`
-	MemberDiscountAmount     money.Amount      `json:"member_discount_amount"`
-	PromotionDiscountAmount  money.Amount      `json:"promotion_discount_amount"`
-	WholesaleDiscountAmount  money.Amount      `json:"wholesale_discount_amount"`
-	TotalAmount              money.Amount      `json:"total_amount"`
-	WalletPaidAmount         money.Amount      `json:"wallet_paid_amount"`
-	OnlinePaidAmount         money.Amount      `json:"online_paid_amount"`
-	RefundedAmount           money.Amount      `json:"refunded_amount"`
-	ExpiresAt                *time.Time        `json:"expires_at"`
-	PaidAt                   *time.Time        `json:"paid_at"`
-	CanceledAt               *time.Time        `json:"canceled_at"`
-	CreatedAt                time.Time         `json:"created_at"`
-	AllowedPaymentChannelIDs []uint            `json:"allowed_payment_channel_ids,omitempty"`
-	RefundRecords            []OrderRefundResp `json:"refund_records,omitempty"`
-	Items                    []OrderItemResp   `json:"items,omitempty"`
-	Fulfillment              *FulfillmentResp  `json:"fulfillment,omitempty"`
-	Children                 []OrderDetail     `json:"children,omitempty"`
+	OrderNo                  string             `json:"order_no"`
+	GuestEmail               string             `json:"guest_email,omitempty"`
+	GuestLocale              string             `json:"guest_locale,omitempty"`
+	Status                   string             `json:"status"`
+	Currency                 string             `json:"currency"`
+	OriginalAmount           money.Amount       `json:"original_amount"`
+	DiscountAmount           money.Amount       `json:"discount_amount"`
+	MemberDiscountAmount     money.Amount       `json:"member_discount_amount"`
+	PromotionDiscountAmount  money.Amount       `json:"promotion_discount_amount"`
+	WholesaleDiscountAmount  money.Amount       `json:"wholesale_discount_amount"`
+	TotalAmount              money.Amount       `json:"total_amount"`
+	WalletPaidAmount         money.Amount       `json:"wallet_paid_amount"`
+	OnlinePaidAmount         money.Amount       `json:"online_paid_amount"`
+	RefundedAmount           money.Amount       `json:"refunded_amount"`
+	ExpiresAt                *time.Time         `json:"expires_at"`
+	PaidAt                   *time.Time         `json:"paid_at"`
+	CanceledAt               *time.Time         `json:"canceled_at"`
+	CreatedAt                time.Time          `json:"created_at"`
+	AllowedPaymentChannelIDs []uint             `json:"allowed_payment_channel_ids,omitempty"`
+	RefundRecords            []OrderRefundResp  `json:"refund_records,omitempty"`
+	Items                    []OrderItemResp    `json:"items,omitempty"`
+	Fulfillment              *FulfillmentResp   `json:"fulfillment,omitempty"`
+	DeliveryLinks            []DeliveryLinkResp `json:"delivery_links,omitempty"`
+	DeliveryPending          bool               `json:"delivery_pending,omitempty"`
+	Children                 []OrderDetail      `json:"children,omitempty"`
+}
+
+// DeliveryLinkResp 是前台订单交付的安全地址。
+// 这里只返回随机 UUID 路径，不返回手机号、账号 ID 或上游凭证。
+type DeliveryLinkResp struct {
+	URL string `json:"url"`
 }
 
 // OrderRefundResp 用户侧订单退款记录响应
@@ -98,7 +109,7 @@ type OrderRefundResp struct {
 }
 
 // NewOrderDetail 从 orderdomain.Order 构造 OrderDetail，
-// 内部自动处理 upstream 类型伪装和成本价清除。
+// 对用户隐藏上游采购类型，并清除成本价。
 func NewOrderDetail(o *orderdomain.Order) OrderDetail {
 	d := OrderDetail{
 		OrderNo:                 o.OrderNo,
@@ -130,8 +141,11 @@ func NewOrderDetail(o *orderdomain.Order) OrderDetail {
 	}
 	if o.Fulfillment != nil {
 		fr := newFulfillmentResp(o.Fulfillment)
+		fr.DownloadBlocked = o.BlocksTXTDownload()
 		d.Fulfillment = &fr
 	}
+	d.DeliveryLinks = extractDeliveryLinks(o.Fulfillment)
+	d.DeliveryPending = orderHasUpstreamItems(o) && len(d.DeliveryLinks) == 0
 	for i := range o.Children {
 		d.Children = append(d.Children, NewOrderDetail(&o.Children[i]))
 	}
@@ -146,7 +160,7 @@ func NewOrderDetailTruncated(o *orderdomain.Order) OrderDetail {
 }
 
 func truncateFulfillment(d *OrderDetail) {
-	if d.Fulfillment != nil {
+	if d.Fulfillment != nil && !d.Fulfillment.DownloadBlocked {
 		d.Fulfillment.truncatePayload(fulfillmentdomain.PayloadMaxPreviewLines)
 	}
 	for i := range d.Children {
@@ -180,7 +194,7 @@ type OrderItemResp struct {
 func newOrderItemResp(item *orderdomain.OrderItem) OrderItemResp {
 	ft := item.FulfillmentType
 	if ft == "upstream" {
-		ft = "manual"
+		ft = "auto"
 	}
 	return OrderItemResp{
 		Title:                    item.TitleJSON,
@@ -209,33 +223,159 @@ type FulfillmentResp struct {
 	Status           string       `json:"status"`
 	Payload          string       `json:"payload"`
 	PayloadLineCount int          `json:"payload_line_count"`
+	DownloadBlocked  bool         `json:"download_blocked,omitempty"`
+	DeliveryPending  bool         `json:"delivery_pending,omitempty"`
 	DeliveryData     jsonmap.JSON `json:"delivery_data"`
 	DeliveredAt      *time.Time   `json:"delivered_at,omitempty"`
 }
 
-func newFulfillmentResp(f *fulfillmentdomain.Fulfillment) FulfillmentResp {
-	typ := f.Type
-	if typ == "upstream" {
-		typ = "manual"
+func publicFulfillmentType(fulfillmentType string) string {
+	if strings.EqualFold(strings.TrimSpace(fulfillmentType), "upstream") {
+		return "auto"
 	}
+	return fulfillmentType
+}
+
+func newFulfillmentResp(f *fulfillmentdomain.Fulfillment) FulfillmentResp {
 	return FulfillmentResp{
-		Type:             typ,
+		Type:             publicFulfillmentType(f.Type),
 		Status:           f.Status,
 		Payload:          f.Payload,
 		PayloadLineCount: f.PayloadLineCount,
-		DeliveryData:     f.LogisticsJSON,
+		DeliveryPending:  strings.EqualFold(f.Type, "upstream") && hasAccountRows(f.LogisticsJSON) && len(extractDeliveryLinks(f)) == 0,
+		DeliveryData:     publicDeliveryData(f.LogisticsJSON),
 		DeliveredAt:      f.DeliveredAt,
 	}
 	// 注意：OrderID、DeliveredBy、CreatedAt、UpdatedAt 不在 DTO 中
+}
+
+var deliveryLinkPattern = regexp.MustCompile(`/2fa/([0-9a-fA-F-]{36})`)
+
+func extractDeliveryLinks(fulfillment *fulfillmentdomain.Fulfillment) []DeliveryLinkResp {
+	if fulfillment == nil || strings.TrimSpace(fulfillment.Payload) == "" {
+		return nil
+	}
+	matches := deliveryLinkPattern.FindAllStringSubmatch(fulfillment.Payload, -1)
+	if len(matches) == 0 {
+		return nil
+	}
+	links := make([]DeliveryLinkResp, 0, len(matches))
+	seen := make(map[string]struct{}, len(matches))
+	for _, match := range matches {
+		if len(match) != 2 {
+			continue
+		}
+		token := strings.TrimSpace(match[1])
+		if _, err := uuid.Parse(token); err != nil {
+			continue
+		}
+		url := "/2fa/" + token
+		if _, ok := seen[url]; ok {
+			continue
+		}
+		seen[url] = struct{}{}
+		links = append(links, DeliveryLinkResp{URL: url})
+	}
+	return links
+}
+
+func orderHasUpstreamItems(order *orderdomain.Order) bool {
+	if order == nil {
+		return false
+	}
+	for i := range order.Items {
+		if strings.EqualFold(strings.TrimSpace(order.Items[i].FulfillmentType), "upstream") {
+			return true
+		}
+	}
+	for i := range order.Children {
+		if orderHasUpstreamItems(&order.Children[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAccountRows(data jsonmap.JSON) bool {
+	for _, key := range []string{"accounts", "items"} {
+		value, ok := data[key]
+		if !ok || value == nil {
+			continue
+		}
+		switch rows := value.(type) {
+		case []interface{}:
+			return len(rows) > 0
+		case []map[string]interface{}:
+			return len(rows) > 0
+		case []jsonmap.JSON:
+			return len(rows) > 0
+		}
+	}
+	return false
+}
+
+var privateDeliveryKeys = map[string]struct{}{
+	"phone": {}, "mobile": {}, "number": {}, "account_id": {}, "id": {},
+	"twofa": {}, "two_fa": {}, "2fa": {}, "api_key": {}, "api_secret": {},
+	"secret": {}, "code": {}, "login_code": {}, "login_code_value": {},
+}
+
+func publicDeliveryData(data jsonmap.JSON) jsonmap.JSON {
+	if data == nil {
+		return nil
+	}
+	value := sanitizeDeliveryValue(map[string]interface{}(data))
+	result, ok := value.(map[string]interface{})
+	if !ok || len(result) == 0 {
+		return nil
+	}
+	return jsonmap.JSON(result)
+}
+
+func sanitizeDeliveryValue(value interface{}) interface{} {
+	switch typed := value.(type) {
+	case map[string]interface{}:
+		result := make(map[string]interface{}, len(typed))
+		for key, item := range typed {
+			if _, private := privateDeliveryKeys[strings.ToLower(strings.TrimSpace(key))]; private {
+				continue
+			}
+			result[key] = sanitizeDeliveryValue(item)
+		}
+		return result
+	case jsonmap.JSON:
+		return sanitizeDeliveryValue(map[string]interface{}(typed))
+	case []interface{}:
+		result := make([]interface{}, 0, len(typed))
+		for _, item := range typed {
+			result = append(result, sanitizeDeliveryValue(item))
+		}
+		return result
+	case []map[string]interface{}:
+		result := make([]interface{}, 0, len(typed))
+		for _, item := range typed {
+			result = append(result, sanitizeDeliveryValue(item))
+		}
+		return result
+	case []jsonmap.JSON:
+		result := make([]interface{}, 0, len(typed))
+		for _, item := range typed {
+			result = append(result, sanitizeDeliveryValue(item))
+		}
+		return result
+	default:
+		return value
+	}
 }
 
 func (fr *FulfillmentResp) truncatePayload(maxLines int) {
 	if fr.Payload == "" {
 		return
 	}
-	lines := strings.Split(fr.Payload, "\n")
-	fr.PayloadLineCount = len(lines)
-	if len(lines) > maxLines {
+	// 仅在线查看时没有下载入口，不能把第 101 行之后的内容丢掉。
+	fr.PayloadLineCount = strings.Count(fr.Payload, "\n") + 1
+	if !fr.DownloadBlocked && fr.PayloadLineCount > maxLines {
+		lines := strings.SplitN(fr.Payload, "\n", maxLines+1)
 		fr.Payload = strings.Join(lines[:maxLines], "\n")
 	}
 }

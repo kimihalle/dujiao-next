@@ -67,6 +67,9 @@ func TestOrderDetailOmitsSensitiveFields(t *testing.T) {
 	}
 
 	detail := NewOrderDetail(order)
+	if detail.Fulfillment == nil || detail.Fulfillment.Type != "auto" {
+		t.Fatalf("upstream procurement should be shown as automatic delivery: %+v", detail.Fulfillment)
+	}
 	data, err := json.Marshal(detail)
 	if err != nil {
 		t.Fatal(err)
@@ -99,12 +102,11 @@ func TestOrderDetailOmitsSensitiveFields(t *testing.T) {
 		}
 	}
 
-	// upstream 应被伪装为 manual
-	if strings.Contains(jsonStr, `"upstream"`) {
-		t.Error("upstream fulfillment type should be masked as manual")
+	if !strings.Contains(jsonStr, `"auto"`) || strings.Contains(jsonStr, `"upstream"`) {
+		t.Error("public order should show automatic delivery without exposing upstream procurement")
 	}
-	if !strings.Contains(jsonStr, `"manual"`) {
-		t.Error("fulfillment type should be manual after masking")
+	if len(detail.Items) != 1 || detail.Items[0].FulfillmentType != "auto" {
+		t.Fatalf("order item fulfillment should be automatic, got %+v", detail.Items)
 	}
 }
 
@@ -236,5 +238,88 @@ func TestNewOrderDetailNilSafety(t *testing.T) {
 	}
 	if detail.Items != nil {
 		t.Error("expected nil items")
+	}
+}
+
+func TestNewOrderDetailTruncatedKeepsBlockedFulfillmentVisible(t *testing.T) {
+	lines := make([]string, fulfillmentdomain.PayloadMaxPreviewLines+25)
+	for i := range lines {
+		lines[i] = "line"
+	}
+	order := &orderdomain.Order{
+		OrderNo: "ORD-BLOCKED",
+		Items:   []orderdomain.OrderItem{{BlockTXTDownload: true}},
+		Fulfillment: &fulfillmentdomain.Fulfillment{
+			Status:  "delivered",
+			Payload: strings.Join(lines, "\n"),
+		},
+	}
+
+	detail := NewOrderDetailTruncated(order)
+	if detail.Fulfillment == nil || !detail.Fulfillment.DownloadBlocked {
+		t.Fatal("expected blocked fulfillment")
+	}
+	if got := strings.Count(detail.Fulfillment.Payload, "\n") + 1; got != len(lines) {
+		t.Fatalf("blocked fulfillment should stay visible, got %d lines want %d", got, len(lines))
+	}
+}
+
+func TestOrderBlocksTXTDownloadIncludesChildren(t *testing.T) {
+	order := &orderdomain.Order{
+		Children: []orderdomain.Order{{Items: []orderdomain.OrderItem{{BlockTXTDownload: true}}}},
+	}
+	if !order.BlocksTXTDownload() {
+		t.Fatal("expected child download policy to block parent download")
+	}
+}
+
+func TestOrderDetailExtractsDeliveryLinkWithoutSensitiveURLData(t *testing.T) {
+	order := &orderdomain.Order{
+		OrderNo: "ORD-DELIVERY",
+		Status:  "delivered",
+		Items: []orderdomain.OrderItem{{
+			FulfillmentType: "upstream",
+		}},
+		Fulfillment: &fulfillmentdomain.Fulfillment{
+			Type:    "upstream",
+			Status:  "delivered",
+			Payload: "15500000000----/2fa/36a05c4e-5386-49de-abde-ebf9b15e284a",
+			LogisticsJSON: jsonmap.JSON{
+				"accounts": []interface{}{map[string]interface{}{
+					"account_id": "123",
+					"phone":      "15500000000",
+					"twofa":      "secret-twofa",
+				}},
+				"note": "safe note",
+			},
+		},
+	}
+
+	detail := NewOrderDetail(order)
+	if detail.Fulfillment == nil || detail.Fulfillment.Type != "auto" || len(detail.Items) != 1 || detail.Items[0].FulfillmentType != "auto" {
+		t.Fatalf("upstream delivery must be exposed as automatic delivery: %+v", detail)
+	}
+	if len(detail.DeliveryLinks) != 1 || detail.DeliveryLinks[0].URL != "/2fa/36a05c4e-5386-49de-abde-ebf9b15e284a" {
+		t.Fatalf("unexpected delivery links: %#v", detail.DeliveryLinks)
+	}
+	if detail.DeliveryPending {
+		t.Fatal("delivered order with a link must not be pending")
+	}
+	deliveryData, err := json.Marshal(detail.Fulfillment.DeliveryData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deliveryDataJSON := string(deliveryData)
+	for _, sensitive := range []string{"15500000000", "secret-twofa", "\"account_id\""} {
+		if strings.Contains(deliveryDataJSON, sensitive) {
+			t.Errorf("sensitive delivery data %q should not appear in public delivery_data", sensitive)
+		}
+	}
+	data, err := json.Marshal(detail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "/2fa/36a05c4e-5386-49de-abde-ebf9b15e284a") {
+		t.Fatal("safe delivery URL should appear in public order response")
 	}
 }

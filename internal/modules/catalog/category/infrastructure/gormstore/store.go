@@ -31,16 +31,24 @@ func (r *CategoryStore) List() ([]categorydomain.Category, error) {
 	if err := r.db.Where("deleted_at IS NULL").Order("sort_order DESC, id ASC").Find(&categories).Error; err != nil {
 		return nil, err
 	}
+	categorydomain.ResolveEffectiveIcons(categories)
 	return categories, nil
 }
 
 // ListActive 启用的分类列表
 func (r *CategoryStore) ListActive() ([]categorydomain.Category, error) {
 	var categories []categorydomain.Category
-	if err := r.db.Where("deleted_at IS NULL AND is_active = ?", true).Order("sort_order DESC, id ASC").Find(&categories).Error; err != nil {
+	if err := r.db.Where("deleted_at IS NULL").Order("sort_order DESC, id ASC").Find(&categories).Error; err != nil {
 		return nil, err
 	}
-	return categories, nil
+	categorydomain.ResolveEffectiveIcons(categories)
+	active := make([]categorydomain.Category, 0, len(categories))
+	for _, category := range categories {
+		if category.IsActive {
+			active = append(active, category)
+		}
+	}
+	return active, nil
 }
 
 // GetByID 根据 ID 获取分类
@@ -54,6 +62,9 @@ func (r *CategoryStore) GetByID(id string) (*categorydomain.Category, error) {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}
+		return nil, err
+	}
+	if err := r.resolveEffectiveIcon(&category); err != nil {
 		return nil, err
 	}
 	return &category, nil
@@ -119,6 +130,9 @@ func (r *CategoryStore) GetBySlug(slug string) (*categorydomain.Category, error)
 		}
 		return nil, err
 	}
+	if err := r.resolveEffectiveIcon(&category); err != nil {
+		return nil, err
+	}
 	return &category, nil
 }
 
@@ -132,6 +146,25 @@ func (r *CategoryStore) GetBySlugUnscoped(slug string) (*categorydomain.Category
 		return nil, err
 	}
 	return &category, nil
+}
+
+func (r *CategoryStore) resolveEffectiveIcon(category *categorydomain.Category) error {
+	if category == nil || category.Icon != "" || category.ParentID == 0 {
+		return nil
+	}
+
+	var categories []categorydomain.Category
+	if err := r.db.Select("id", "parent_id", "icon").Where("deleted_at IS NULL").Find(&categories).Error; err != nil {
+		return err
+	}
+	categorydomain.ResolveEffectiveIcons(categories)
+	for index := range categories {
+		if categories[index].ID == category.ID {
+			category.EffectiveIcon = categories[index].EffectiveIcon
+			break
+		}
+	}
+	return nil
 }
 
 // Restore 恢复软删除分类并刷新展示信息。

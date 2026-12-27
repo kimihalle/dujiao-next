@@ -39,6 +39,14 @@ func (h *Handler) HandleCallback(c *gin.Context) {
 	apiKey := c.GetHeader(upstreamadapter.HeaderApiKey)
 	timestampStr := c.GetHeader(upstreamadapter.HeaderTimestamp)
 	signature := c.GetHeader(upstreamadapter.HeaderSignature)
+	loginCartKey := c.GetHeader(upstreamadapter.HeaderLoginCartApiKey)
+	loginCartTimestamp := c.GetHeader(upstreamadapter.HeaderLoginCartTimestamp)
+	loginCartSignature := c.GetHeader(upstreamadapter.HeaderLoginCartSignature)
+	// Prefer the canonical Login-Cart header family whenever present. A partial
+	// canonical set must not be completed from the legacy Dujiao-Next headers.
+	if loginCartKey != "" || loginCartTimestamp != "" || loginCartSignature != "" {
+		apiKey, timestampStr, signature = loginCartKey, loginCartTimestamp, loginCartSignature
+	}
 
 	if apiKey == "" || timestampStr == "" || signature == "" {
 		c.JSON(http.StatusOK, gin.H{"ok": false, "message": "missing authentication headers"})

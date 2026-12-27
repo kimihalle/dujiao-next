@@ -3,7 +3,7 @@ import DOMPurify from 'dompurify'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '../stores/app'
 import { orderStatusVariant, orderStatusLabel } from '../utils/status'
-import { fulfillmentStatusLabel, fulfillmentTypeLabel } from '../utils/fulfillment'
+import { absolutizeDeliveryLine, fulfillmentStatusLabel, fulfillmentTypeLabel } from '../utils/fulfillment'
 import { amountToCents, centsToAmount } from '../utils/money'
 import { buildSkuDisplayTextFromSnapshot } from '../utils/sku'
 import { getImageUrl } from '../utils/image'
@@ -42,7 +42,7 @@ export function useOrderDisplayHelpers(order: Ref<any>) {
   })
 
   const isFulfillmentTruncated = (fulfillment: any) => {
-    return fulfillment?.payload_line_count > 100
+    return !fulfillment?.download_blocked && fulfillment?.payload_line_count > 100
   }
 
   const statusLabel = (status: string) => orderStatusLabel(t, status)
@@ -257,6 +257,17 @@ export function useOrderDisplayHelpers(order: Ref<any>) {
   }
 
   const fulfillmentDeliveryLines = (fulfillment: any) => {
+    const payload = String(fulfillment?.payload || '').trim()
+    // UUID 交付按独角卡的标准格式直接展示“号码----/2fa/UUID”，
+    // 不用结构化备注覆盖买家实际收到的交付内容。
+    if (payload.includes('/2fa/')) {
+      const origin = typeof window === 'undefined' ? '' : window.location.origin
+      return payload.split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => absolutizeDeliveryLine(line, origin))
+    }
+
     const deliveryData = fulfillment?.delivery_data || fulfillment?.logistics
     const lines: string[] = []
     if (deliveryData && typeof deliveryData === 'object') {

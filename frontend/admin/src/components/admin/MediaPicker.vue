@@ -16,11 +16,13 @@ const props = withDefaults(defineProps<{
   multiple?: boolean
   scene?: string
   dialogOnly?: boolean
+  builtInPresets?: boolean
 }>(), {
   modelValue: '',
   multiple: false,
   scene: 'common',
   dialogOnly: false,
+  builtInPresets: false,
 })
 
 const emit = defineEmits<{
@@ -29,7 +31,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const open = ref(false)
-const activeTab = ref<'library' | 'upload'>('library')
+const activeTab = ref<'library' | 'builtIn' | 'upload'>('library')
 const uploading = ref(false)
 const uploadProgress = ref({ current: 0, total: 0 })
 const loading = ref(false)
@@ -39,6 +41,12 @@ const isDragOver = ref(false)
 const isDialogDragOver = ref(false)
 
 const mediaItems = ref<AdminMedia[]>([])
+const builtInBannerImages = [
+  { path: '/banner-presets/social.webp', nameKey: 'admin.mediaPicker.builtInSocial' },
+  { path: '/banner-presets/gift.webp', nameKey: 'admin.mediaPicker.builtInGift' },
+  { path: '/banner-presets/gaming.webp', nameKey: 'admin.mediaPicker.builtInGaming' },
+  { path: '/banner-presets/streaming.webp', nameKey: 'admin.mediaPicker.builtInStreaming' },
+]
 const search = ref('')
 const selected = ref<Set<string>>(new Set())
 
@@ -290,7 +298,7 @@ defineExpose({ openPicker })
     @dragover.prevent="isDragOver = true"
     @dragleave="isDragOver = false"
   >
-    <input ref="fileInput" type="file" class="hidden" accept="image/*" :multiple="multiple" @change="handleDirectUpload" />
+    <input ref="fileInput" type="file" class="hidden" accept="image/*,.svg" :multiple="multiple" @change="handleDirectUpload" />
 
     <!-- Has image(s) -->
     <div v-if="hasImage" class="p-4">
@@ -385,6 +393,15 @@ defineExpose({ openPicker })
         <!-- Tabs -->
         <div class="mt-4 flex gap-1 border-b border-border">
           <button
+            v-if="builtInPresets"
+            type="button"
+            class="-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition-colors"
+            :class="activeTab === 'builtIn' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'"
+            @click="activeTab = 'builtIn'"
+          >
+            {{ t('admin.mediaPicker.tabBuiltIn') }}
+          </button>
+          <button
             type="button"
             class="-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition-colors"
             :class="activeTab === 'library' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'"
@@ -454,6 +471,26 @@ defineExpose({ openPicker })
         </div>
       </div>
 
+      <!-- Built-in banner presets -->
+      <div v-if="activeTab === 'builtIn' && builtInPresets" class="px-6 py-4">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            v-for="item in builtInBannerImages"
+            :key="item.path"
+            type="button"
+            class="group relative overflow-hidden rounded-lg border-2 text-left transition-all"
+            :class="isSelected(item.path) ? 'border-primary shadow-sm shadow-primary/20' : 'border-transparent hover:border-primary/30'"
+            @click="toggleSelect(item.path)"
+          >
+            <div class="relative aspect-[5/2] overflow-hidden bg-muted">
+              <img :src="getImageUrl(item.path)" :alt="t(item.nameKey)" class="h-full w-full object-cover transition-transform group-hover:scale-[1.02]" loading="lazy" />
+              <span v-if="isSelected(item.path)" class="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground shadow">&#10003;</span>
+            </div>
+            <span class="block px-3 py-2 text-xs font-medium">{{ t(item.nameKey) }}</span>
+          </button>
+        </div>
+      </div>
+
       <!-- Upload tab -->
       <div v-if="activeTab === 'upload'" class="px-6 py-4">
         <div
@@ -474,7 +511,7 @@ defineExpose({ openPicker })
             <span v-if="uploadProgress.total > 1" class="text-xs text-muted-foreground">{{ t('admin.media.uploadProgress', uploadProgress) }}</span>
           </div>
         </div>
-        <input ref="dialogFileInput" type="file" class="hidden" accept="image/*" :multiple="multiple" @change="handleDialogUpload" />
+        <input ref="dialogFileInput" type="file" class="hidden" accept="image/*,.svg" :multiple="multiple" @change="handleDialogUpload" />
       </div>
 
       <!-- Footer -->

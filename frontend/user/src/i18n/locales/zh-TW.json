@@ -66,6 +66,10 @@
     },
     "categoriesTitle": "依分類逛",
     "allCategories": "全部分類",
+    "allAnnouncements": "全部公告",
+    "productViewLabel": "商品顯示方式",
+    "viewCards": "卡片",
+    "viewList": "列表",
     "footer": {
       "shop": "商城",
       "support": "支援",
@@ -74,7 +78,11 @@
       "faq": "常見問題",
       "payAlipay": "支付寶",
       "payWechat": "微信"
-    }
+    },
+    "scrollCategoriesPrevious": "向左捲動分類",
+    "scrollCategoriesNext": "向右捲動分類",
+    "expandCategory": "展開{name}子分類",
+    "collapseCategory": "收起{name}子分類"
   },
   "atelier": {
     "trustAuto": "7×24h 自動化秒級交付",
@@ -100,8 +108,78 @@
     "changelogTag": "UPDATES",
     "assurance": {
       "autoDesc": "支付完成後系統自動交付",
-      "manualDesc": "專人核驗快速交付"
-    }
+      "manualDesc": "專人核驗快速交付",
+      "upstreamDesc": "付款完成後系統自動交付。"
+    },
+    "upstreamShort": "自動交付"
+  },
+  "neon": {
+    "defaultBrand": "霓虹數位市集",
+    "localeShort": "繁",
+    "heroEyebrow": "即買即用 · 精選數位好物",
+    "heroTitleLead": "DIGITAL",
+    "heroTitleAccent": "UNLOCKED.",
+    "heroDescription": "數位商品與服務，一站安心選購。清楚呈現庫存與規格，下單後快速交付。",
+    "heroButton": "探索全部商品",
+    "heroSideNote": "NEON / 數位好物",
+    "trustSecure": "安全結帳 · 訂單可追蹤",
+    "trustFast": "自動發貨 · 快速交付",
+    "searchButton": "搜尋商品",
+    "searchHint": "從這裡找商品",
+    "categoryEyebrow": "找到你的下一件好物",
+    "categoriesTitle": "依分類探索",
+    "categoryAction": "進入分類",
+    "allProducts": "查看全部商品",
+    "featuredEyebrow": "精選上架",
+    "featuredTitle": "熱門商品",
+    "featuredDescription": "從人氣數位商品開始，發現適合你的選擇。",
+    "articleEyebrow": "靈感與指南",
+    "articlesTitle": "實用文章",
+    "articlesDescription": "了解商品詳情、使用方式與最新動態。",
+    "readArticle": "閱讀文章",
+    "footerTagline": "精選數位商品與服務，付款後快速交付。",
+    "footerNote": "為你的下一次數位體驗而設計",
+    "footerRights": "安心選購 · 快速交付",
+    "catalogEyebrow": "數位好物目錄",
+    "catalogDescription": "瀏覽分類、搜尋商品，找到適合你的數位服務。",
+    "demoNotice": "本機示範商品，僅用於查看模板效果，不會寫入商品庫或建立訂單。",
+    "demoProductLabel": "示範商品",
+    "demoDetailNotice": "這是本機視覺示範資料，不存在於商品庫中，也不會建立真實訂單。",
+    "demoAction": "僅供預覽，暫不可購買",
+    "catalogCount": "共 {count} 件商品",
+    "allCategories": "全部商品"
+  },
+  "unicorn": {
+    "defaultBrand": "獨角卡",
+    "localeShort": "繁",
+    "heroEyebrow": "卡密 · 訂閱 · 儲值",
+    "heroTitleLead": "數位商品，",
+    "heroTitleAccent": "簡單選購。",
+    "heroDescription": "卡密、訂閱、軟體授權與遊戲儲值，價格與庫存清楚可見。",
+    "heroButton": "瀏覽全部商品",
+    "trustSecure": "安全結算 · 訂單可追蹤",
+    "trustFast": "自動發貨 · 快速交付",
+    "searchButton": "搜尋",
+    "searchHint": "從這裡開始找",
+    "categoryEyebrow": "商品分類",
+    "categoriesTitle": "按分類挑選",
+    "categoryAction": "查看分類",
+    "allProducts": "查看全部商品",
+    "featuredEyebrow": "在售商品",
+    "featuredTitle": "精選上架",
+    "featuredDescription": "真實商品直接陳列在首頁，庫存、交付方式和價格一眼可見。",
+    "catalogEyebrow": "全部商品",
+    "catalogDescription": "搜尋商品，篩選分類，選擇適合你的數位服務。",
+    "catalogCount": "共 {count} 件商品",
+    "allCategories": "全部商品",
+    "demoNotice": "本機預覽商品，僅用於查看前台效果。",
+    "demoProductLabel": "預覽商品",
+    "demoDetailNotice": "這是本機預覽資料，不會建立真實訂單。",
+    "demoAction": "預覽模式，暫不可購買",
+    "footerTagline": "數位商品自動交付平台。付款後快速收到憑證。",
+    "footerNote": "清楚的商品資訊，簡單的購買流程。",
+    "footerRights": "安全選購 · 快速交付",
+    "productInfo": "數位商品"
   },
   "breadcrumb": {
     "label": "麵包屑導航",
@@ -193,10 +271,12 @@
       "inStock": "有庫存",
       "lowStock": "庫存緊張",
       "lowStockCount": "庫存緊張（剩 {count}）",
+      "inStockCount": "庫存 {count} 件",
       "outOfStock": "售罄"
     },
     "fulfillmentType": {
       "manual": "人工交付",
+      "upstream": "自動交付",
       "auto": "自動交付"
     },
     "filter": "篩選",
@@ -1742,6 +1822,7 @@
     "instructionsTitle": "使用說明",
     "fulfillmentTypes": {
       "manual": "人工交付",
+      "upstream": "自動交付",
       "auto": "自動交付"
     },
     "fulfillmentStatuses": {
@@ -1753,6 +1834,7 @@
     "fulfillmentDownload": "下載交付內容",
     "fulfillmentTotalLines": "共 {count} 條交付內容",
     "fulfillmentDownloading": "下載中...",
+    "fulfillmentPending": "交付內容正在產生，頁面會自動更新。",
     "fulfillmentTruncatedHint": "當前僅顯示前 100 條預覽，請下載獲取完整交付內容"
   },
   "guestOrders": {
@@ -1790,5 +1872,31 @@
     "authInvalid": "資訊不匹配，請重新輸入",
     "authSubmit": "保存並查詢",
     "authClear": "清除已保存資訊"
+  },
+  "delivery": {
+    "eyebrow": "帳號交付",
+    "title": "登入驗證碼",
+    "subtitle": "頁面只顯示驗證碼與 2FA，驗證碼會自動更新。",
+    "refresh": "重新整理",
+    "refreshing": "更新中",
+    "codeLabel": "目前驗證碼",
+    "waiting": "等待驗證碼…",
+    "copy": "複製",
+    "copied": "已複製",
+    "phaseOpen": "驗證碼通道已開啟",
+    "phaseClosed": "驗證碼通道已關閉",
+    "phaseWaiting": "等待驗證碼通道",
+    "secondsLeft": "剩餘 {seconds} 秒",
+    "receivedAt": "收到時間：{time}",
+    "twofaLabel": "2FA 金鑰",
+    "autoPolling": "每 {seconds} 秒自動更新",
+    "openCode": "重新取得驗證碼",
+    "opening": "取得中…",
+    "openFailed": "取得驗證碼失敗，請稍後再試",
+    "invalidTitle": "交付連結無效",
+    "invalidHint": "連結不存在、已失效或已被撤銷。",
+    "retry": "重新載入",
+    "downloadTitle": "下載帳號檔案",
+    "downloadFailed": "下載失敗，請稍後再試"
   }
 }

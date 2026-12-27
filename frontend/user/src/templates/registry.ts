@@ -3,26 +3,28 @@ import { useAppStore } from '../stores/app'
 /**
  * 店面模板系统（站长全局切换 · 渐进并行迁移）
  *
- * - 当前激活模板优先级：本地预览覆盖(?template=) > 站点全局配置(storefront_template) > 上次访问时的模板 > 默认 classic
- * - classic 沿用现有 ../views/*，vault 落在 ./vault/*，atelier 落在 ./atelier/*；
+ * - 当前激活模板优先级：当前 URL 的预览参数(?template=) > 站点全局配置(storefront_template) > 上次访问时的模板 > 默认 classic
+ * - classic 沿用现有 ../views/*，vault 落在 ./vault/*，atelier 落在 ./atelier/*，neon 落在 ./neon/*，unicorn 落在 ./unicorn/*；
  *   独立模板缺页时自动回退 classic，并通过各自 Layout/CSS 令牌统一整站视觉。
  */
 
-export type StorefrontTemplate = 'classic' | 'vault' | 'atelier'
+export type StorefrontTemplate = 'classic' | 'vault' | 'atelier' | 'neon' | 'unicorn'
 
-export const STOREFRONT_TEMPLATES: StorefrontTemplate[] = ['classic', 'vault', 'atelier']
+export const STOREFRONT_TEMPLATES: StorefrontTemplate[] = ['classic', 'vault', 'atelier', 'neon', 'unicorn']
 export const DEFAULT_TEMPLATE: StorefrontTemplate = 'classic'
 
 const OVERRIDE_KEY = 'dj-storefront-template'
-// 站点配置是异步拿到的；记住上次生效的模板，配置返回前先按它渲染，避免每次打开都先闪一下 classic 外壳
+// 站点配置是异步拿到的；记住上次生效的模板，配置返回前先按它渲染，避免每次打开都先闪一下 classic 外壳。
+// 预览参数不再持久化：持久化的 ?template= 会把后台切换结果长期遮蔽，用户很容易误以为设置没有生效。
 const REMEMBER_KEY = 'dj-storefront-template-last'
 
 const isTemplate = (value: unknown): value is StorefrontTemplate =>
     typeof value === 'string' && (STOREFRONT_TEMPLATES as string[]).includes(value)
 
 const readOverride = (): StorefrontTemplate | null => {
+    if (typeof window === 'undefined') return null
     try {
-        const value = localStorage.getItem(OVERRIDE_KEY)
+        const value = new URLSearchParams(window.location.search).get('template')
         return isTemplate(value) ? value : null
     } catch {
         return null
@@ -55,18 +57,20 @@ export const rememberTemplate = (value: unknown): void => {
 export const hasTemplateHint = (): boolean => readOverride() !== null || rememberedTemplate !== null
 
 /**
- * 预览用：URL 带 ?template=vault / ?template=classic 时持久化到 localStorage，
- * ?template=reset 清除覆盖。站长正式切换走站点配置，不依赖此入口。
+ * 预览用：当前 URL 带 ?template=vault / ?template=classic 时仅对当前页面生效，
+ * ?template=reset 清除旧版本遗留的本地覆盖。站长正式切换走站点配置，不依赖此入口。
  * 在 app 挂载前调用一次即可。
  */
 export const initTemplateOverride = (): void => {
     if (typeof window === 'undefined') return
     try {
         const param = new URLSearchParams(window.location.search).get('template')
+        // 清理旧版本曾写入的持久化覆盖，避免继续遮蔽后台配置。
+        localStorage.removeItem(OVERRIDE_KEY)
         if (param === 'reset') {
-            localStorage.removeItem(OVERRIDE_KEY)
-        } else if (isTemplate(param)) {
-            localStorage.setItem(OVERRIDE_KEY, param)
+            const url = new URL(window.location.href)
+            url.searchParams.delete('template')
+            window.history.replaceState({}, '', url)
         }
     } catch {
         /* localStorage 不可用时忽略 */
@@ -90,6 +94,8 @@ export const getActiveTemplate = (): StorefrontTemplate => {
 // 各独立模板页面（按需动态加载）。key 形如 './vault/Home.vue'、'./atelier/Home.vue'
 const vaultViews = import.meta.glob('./vault/**/*.vue')
 const atelierViews = import.meta.glob('./atelier/**/*.vue')
+const neonViews = import.meta.glob('./neon/**/*.vue')
+const unicornViews = import.meta.glob('./unicorn/**/*.vue')
 
 type ViewLoader = () => Promise<unknown>
 
@@ -105,6 +111,12 @@ export const templateView = (name: string, classicLoader: ViewLoader): ViewLoade
             if (loader) return loader()
         } else if (active === 'atelier') {
             const loader = atelierViews[`./atelier/${name}.vue`]
+            if (loader) return loader()
+        } else if (active === 'neon') {
+            const loader = neonViews[`./neon/${name}.vue`]
+            if (loader) return loader()
+        } else if (active === 'unicorn') {
+            const loader = unicornViews[`./unicorn/${name}.vue`]
             if (loader) return loader()
         }
         return classicLoader()

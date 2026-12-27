@@ -65,3 +65,5 @@ export { apiCredentialAPI } from './credential'
 
 // Default export for backward compatibility
 export { default } from './client'
+
+export { deliveryAPI } from './delivery'

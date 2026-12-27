@@ -29,6 +29,9 @@ type Mapping struct {
 	CreatedAt               time.Time  `gorm:"index" json:"created_at"`
 	UpdatedAt               time.Time  `gorm:"index" json:"updated_at"`
 	DeletedAt               *time.Time `gorm:"index" json:"-"`
+	// UpstreamProductRef 是支持字符串商品标识的上游（如 FastAccs）使用的
+	// 原始商品代码，运行时从 SKU 映射中补齐，不单独落库。
+	UpstreamProductRef string `gorm:"-" json:"upstream_product_ref,omitempty"`
 
 	Connection *siteconnectiondomain.Connection `gorm:"foreignKey:ConnectionID" json:"connection,omitempty"`
 	Product    *productdomain.Product           `gorm:"foreignKey:LocalProductID" json:"product,omitempty"`
@@ -45,6 +48,7 @@ type SKUMapping struct {
 	ProductMappingID uint         `gorm:"index;not null" json:"product_mapping_id"`
 	LocalSKUID       uint         `gorm:"column:local_sku_id;index;not null" json:"local_sku_id"`
 	UpstreamSKUID    uint         `gorm:"column:upstream_sku_id;not null" json:"upstream_sku_id"`
+	UpstreamSKURef   string       `gorm:"type:varchar(100);not null;default:''" json:"-"`
 	UpstreamPrice    money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"upstream_price"`
 	UpstreamStock    int          `gorm:"not null;default:0" json:"upstream_stock"`
 	UpstreamIsActive bool         `gorm:"not null;default:true" json:"upstream_is_active"`

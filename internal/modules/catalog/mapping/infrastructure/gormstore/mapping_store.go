@@ -43,6 +43,11 @@ func (r *MappingStore) GetByID(id uint) (*mappingdomain.Mapping, error) {
 		}
 		return nil, err
 	}
+	items := []mappingdomain.Mapping{m}
+	if err := r.fillUpstreamProductRefs(items); err != nil {
+		return nil, err
+	}
+	m = items[0]
 	return &m, nil
 }
 
@@ -143,8 +148,37 @@ func (r *MappingStore) List(filter mappingcontract.ListFilter) ([]mappingdomain.
 	if err := q.Find(&mappings).Error; err != nil {
 		return nil, 0, err
 	}
+	if err := r.fillUpstreamProductRefs(mappings); err != nil {
+		return nil, 0, err
+	}
 
 	return mappings, total, nil
+}
+
+func (r *MappingStore) fillUpstreamProductRefs(mappings []mappingdomain.Mapping) error {
+	if len(mappings) == 0 {
+		return nil
+	}
+	ids := make([]uint, 0, len(mappings))
+	for _, mapping := range mappings {
+		ids = append(ids, mapping.ID)
+	}
+
+	var skuMappings []mappingdomain.SKUMapping
+	if err := r.db.Where("product_mapping_id IN ? AND deleted_at IS NULL AND upstream_sku_ref <> ''", ids).
+		Order("id ASC").Find(&skuMappings).Error; err != nil {
+		return err
+	}
+	refs := make(map[uint]string, len(skuMappings))
+	for _, skuMapping := range skuMappings {
+		if _, exists := refs[skuMapping.ProductMappingID]; !exists {
+			refs[skuMapping.ProductMappingID] = skuMapping.UpstreamSKURef
+		}
+	}
+	for index := range mappings {
+		mappings[index].UpstreamProductRef = refs[mappings[index].ID]
+	}
+	return nil
 }
 
 func (r *MappingStore) ListActiveByConnection(connectionID uint) ([]mappingdomain.Mapping, error) {

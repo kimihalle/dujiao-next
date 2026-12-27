@@ -454,7 +454,7 @@ watch(
 
             <div class="md:col-span-2">
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('admin.banners.form.image') }}</label>
-              <MediaPicker v-model="form.image" scene="banner" />
+              <MediaPicker v-model="form.image" scene="banner" :built-in-presets="true" />
               <p v-if="errors.image" class="text-xs text-destructive mt-1">{{ errors.image }}</p>
             </div>
 

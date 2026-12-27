@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/dujiao-next/internal/htmltext"
 	promotiondomain "github.com/dujiao-next/internal/modules/promotion/domain"
 
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
@@ -15,6 +16,8 @@ import (
 	categorypresenter "github.com/dujiao-next/internal/modules/catalog/category/transport/presenter"
 	promotioncontract "github.com/dujiao-next/internal/modules/promotion/contract"
 	reseller "github.com/dujiao-next/internal/modules/reseller/contract"
+	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/dujiao-next/internal/shared/jsonslice"
 	"github.com/dujiao-next/internal/shared/money"
 )
 
@@ -39,6 +42,55 @@ type publicProductView struct {
 	AutoStockAvailable   int64
 	StockStatus          string
 	IsSoldOut            bool
+}
+
+// publicProductDescription hides legacy supplier notes that were accidentally
+// written into storefront copy by the early Fast accs publisher.
+func publicProductDescription(product *productdomain.Product) jsonmap.JSON {
+	if product == nil {
+		return nil
+	}
+	if isFastAccsSourcedProduct(product) {
+		return jsonmap.JSON{}
+	}
+	return product.DescriptionJSON
+}
+
+// publicProductTags removes integration bookkeeping from customer-facing tags.
+func publicProductTags(tags jsonslice.Strings) jsonslice.Strings {
+	if len(tags) == 0 {
+		return tags
+	}
+	result := make(jsonslice.Strings, 0, len(tags))
+	for _, tag := range tags {
+		normalized := strings.ToLower(strings.TrimSpace(tag))
+		if strings.HasPrefix(normalized, "fast-accs") || strings.HasPrefix(normalized, "supplier:") || strings.HasPrefix(normalized, "upstream:") {
+			continue
+		}
+		result = append(result, tag)
+	}
+	return result
+}
+
+func isFastAccsSourcedProduct(product *productdomain.Product) bool {
+	if product == nil {
+		return false
+	}
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(product.Slug)), "fast-accs-") {
+		return true
+	}
+	for _, tag := range product.Tags {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(tag)), "fast-accs") {
+			return true
+		}
+	}
+	for _, value := range product.DescriptionJSON {
+		text, ok := value.(string)
+		if ok && strings.Contains(strings.ToLower(text), "fast accs") {
+			return true
+		}
+	}
+	return false
 }
 
 // toProductResp 将内部计算结构转换为公共 DTO
@@ -78,13 +130,13 @@ func (v *publicProductView) toProductResp() productpresenter.Product {
 		CategoryID:           v.Product.CategoryID,
 		Slug:                 v.Product.Slug,
 		SeoMeta:              v.Product.SeoMetaJSON,
-		Title:                v.Product.TitleJSON,
-		Description:          v.Product.DescriptionJSON,
+		Title:                htmltext.StripMapToPlainText(v.Product.TitleJSON),
+		Description:          publicProductDescription(&v.Product),
 		Content:              v.Product.ContentJSON,
 		PriceAmount:          v.Product.PriceAmount,
 		WholesalePrices:      productpresenter.WholesalePrices(v.Product.WholesalePrices),
 		Images:               v.Product.Images,
-		Tags:                 v.Product.Tags,
+		Tags:                 publicProductTags(v.Product.Tags),
 		PurchaseType:         v.Product.PurchaseType,
 		MinPurchaseQuantity:  v.Product.MinPurchaseQuantity,
 		MaxPurchaseQuantity:  v.Product.MaxPurchaseQuantity,

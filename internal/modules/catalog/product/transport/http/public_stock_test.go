@@ -1,12 +1,28 @@
 package producthttp
 
 import (
+	"reflect"
 	"testing"
 
+	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/dujiao-next/internal/shared/jsonslice"
 
 	"github.com/dujiao-next/internal/constants"
 )
+
+type publicStockMappingReader struct{ mapping *mappingdomain.Mapping }
+
+func (r publicStockMappingReader) GetByLocalProductID(uint) (*mappingdomain.Mapping, error) {
+	return r.mapping, nil
+}
+
+type publicStockSKUMappingReader struct{ mappings []mappingdomain.SKUMapping }
+
+func (r publicStockSKUMappingReader) ListByProductMapping(uint) ([]mappingdomain.SKUMapping, error) {
+	return r.mappings, nil
+}
 
 func TestDecorateProductStock_AutoSkipsInactiveSKUs(t *testing.T) {
 	h := &PublicHandler{}
@@ -52,6 +68,27 @@ func TestDecorateProductStock_AutoSkipsInactiveSKUs(t *testing.T) {
 	}
 	if item.IsSoldOut {
 		t.Fatalf("expected product not sold out when active sku has stock")
+	}
+}
+
+func TestDecorateUpstreamStockUsesUpstreamFulfillmentAndLiveQuantity(t *testing.T) {
+	h := &PublicHandler{
+		mappings: publicStockMappingReader{mapping: &mappingdomain.Mapping{ID: 8, UpstreamFulfillmentType: constants.FulfillmentTypeManual}},
+		skuMappings: publicStockSKUMappingReader{mappings: []mappingdomain.SKUMapping{{
+			LocalSKUID: 11, UpstreamStock: 17, UpstreamIsActive: true,
+		}}},
+	}
+	product := &productdomain.Product{
+		ID: 1, FulfillmentType: constants.FulfillmentTypeUpstream,
+		SKUs: []productdomain.ProductSKU{{ID: 11, IsActive: true}},
+	}
+	item := publicProductView{Product: *product}
+	h.decorateUpstreamStock(product, &item)
+	if item.Product.FulfillmentType != constants.FulfillmentTypeUpstream {
+		t.Fatalf("upstream procurement was mislabeled as %q", item.Product.FulfillmentType)
+	}
+	if item.AutoStockAvailable != 17 || item.Product.SKUs[0].AutoStockAvailable != 17 || item.IsSoldOut {
+		t.Fatalf("upstream stock was not exposed for sale: item=%+v sku=%+v", item, item.Product.SKUs[0])
 	}
 }
 
@@ -154,5 +191,37 @@ func TestPublicProductResponseRangeModeReturnsBucketOnly(t *testing.T) {
 	}
 	if sku.ManualStockTotal == 42 {
 		t.Fatalf("expected sku manual stock to be masked, got exact value %d", sku.ManualStockTotal)
+	}
+}
+
+func TestPublicProductHidesLegacyFastAccsSourceMetadata(t *testing.T) {
+	product := &productdomain.Product{
+		Slug: "digital-canada",
+		DescriptionJSON: jsonmap.JSON{
+			"zh-CN": "Fast accs 商品代码：canada",
+		},
+		Tags: jsonslice.Strings{"fast-accs", "fast-accs:canada", "账号"},
+	}
+
+	if got := publicProductDescription(product); len(got) != 0 {
+		t.Fatalf("public description leaked supplier metadata: %#v", got)
+	}
+	if got, want := publicProductTags(product.Tags), (jsonslice.Strings{"账号"}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("public tags = %#v, want %#v", got, want)
+	}
+}
+
+func TestPublicProductKeepsOrdinaryDescriptionAndTags(t *testing.T) {
+	product := &productdomain.Product{
+		Slug:            "streaming-account",
+		DescriptionJSON: jsonmap.JSON{"zh-CN": "稳定账号，即时发货"},
+		Tags:            jsonslice.Strings{"热门", "账号"},
+	}
+
+	if got := publicProductDescription(product); !reflect.DeepEqual(got, product.DescriptionJSON) {
+		t.Fatalf("public description = %#v, want %#v", got, product.DescriptionJSON)
+	}
+	if got := publicProductTags(product.Tags); !reflect.DeepEqual(got, product.Tags) {
+		t.Fatalf("public tags = %#v, want %#v", got, product.Tags)
 	}
 }

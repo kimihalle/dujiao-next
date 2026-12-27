@@ -79,6 +79,49 @@ func TestPollUpstreamStatus_Delivered(t *testing.T) {
 	}
 }
 
+func TestPollUpstreamStatus_UsesOOEEXStringOrderReference(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	order := createProcTestOrder(t, db, "PROC-OOEEX-POLL-001", constants.OrderStatusFulfilling, constants.FulfillmentTypeUpstream)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/orders/order-uuid/keys" {
+			t.Errorf("unexpected OOEEX request %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"keys":["account@example.test----password"]}`))
+	}))
+	defer server.Close()
+
+	connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	conn, err := connSvc.Create(siteconnectionapp.CreateInput{
+		Name: "ooeex-poll", BaseURL: server.URL, ApiSecret: "hb_live_test",
+		Protocol: constants.ConnectionProtocolOOEEX,
+	})
+	if err != nil {
+		t.Fatalf("create OOEEX connection: %v", err)
+	}
+	proc := createTestProcurementOrder(t, db, conn.ID, order.ID, order.OrderNo, constants.ProcurementStatusAccepted)
+	db.Model(proc).Updates(map[string]interface{}{
+		"upstream_order_id": uint(0),
+		"upstream_order_no": "order-uuid",
+	})
+
+	if err := newTestProcurementService(db, connSvc).PollUpstreamStatus(proc.ID); err != nil {
+		t.Fatalf("PollUpstreamStatus: %v", err)
+	}
+	var updatedProc ProcurementOrder
+	db.First(&updatedProc, proc.ID)
+	if updatedProc.Status != constants.ProcurementStatusFulfilled {
+		t.Fatalf("expected procurement fulfilled, got %q", updatedProc.Status)
+	}
+	var updatedOrder orderdomain.Order
+	db.First(&updatedOrder, order.ID)
+	if updatedOrder.Status != constants.OrderStatusDelivered {
+		t.Fatalf("expected order delivered, got %q", updatedOrder.Status)
+	}
+}
+
 func TestPollUpstreamStatus_FulfilledMappedToDelivered(t *testing.T) {
 	db := setupProcurementTestDB(t)
 

@@ -15,6 +15,7 @@ import (
 	catalogproductbootstrap "github.com/dujiao-next/internal/bootstrap/catalogproduct"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	ordergormstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
 
 	categorydomain "github.com/dujiao-next/internal/modules/catalog/category/domain"
@@ -140,6 +141,19 @@ func TestProductServiceDeleteCascade(t *testing.T) {
 		t.Fatalf("create sku mapping: %v", err)
 	}
 
+	// 历史订单项只保存商品快照，不能阻止商品软删除。
+	orderItem := orderdomain.OrderItem{
+		OrderID:         9001,
+		ProductID:       product.ID,
+		SKUID:           sku.ID,
+		TitleJSON:       jsonmap.JSON{"zh-CN": "test-product"},
+		Quantity:        1,
+		FulfillmentType: constants.FulfillmentTypeManual,
+	}
+	if err := db.Create(&orderItem).Error; err != nil {
+		t.Fatalf("create historical order item: %v", err)
+	}
+
 	// 执行删除
 	if err := svc.Admin.Delete(productID); err != nil {
 		t.Fatalf("delete product: %v", err)
@@ -176,6 +190,12 @@ func TestProductServiceDeleteCascade(t *testing.T) {
 	db.Model(&mappingdomain.SKUMapping{}).Where("product_mapping_id = ? AND deleted_at IS NULL", pm.ID).Count(&smCount)
 	if smCount != 0 {
 		t.Errorf("expected 0 SKU mappings after delete, got %d", smCount)
+	}
+
+	var orderItemCount int64
+	db.Model(&orderdomain.OrderItem{}).Where("id = ? AND deleted_at IS NULL", orderItem.ID).Count(&orderItemCount)
+	if orderItemCount != 1 {
+		t.Errorf("expected historical order item to remain, got %d", orderItemCount)
 	}
 
 	// 验证商品本身已被软删除

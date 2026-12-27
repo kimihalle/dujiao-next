@@ -1,6 +1,10 @@
 package siteconnection_test
 
 import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -13,6 +17,105 @@ import (
 
 	"github.com/shopspring/decimal"
 )
+
+func TestFastAccsConnectionKeepsKeyEncryptedAndUsesProviderAPI(t *testing.T) {
+	const apiKey = "fas_test_demo_key"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("X-Api-Key"); got != apiKey {
+			t.Errorf("unexpected API key header: %q", got)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/balance":
+			_, _ = w.Write([]byte(`{"balance":12.5,"currency":"USD"}`))
+		case "/api/v1/products":
+			_, _ = w.Write([]byte(`{"products":[{"id":"colombia","stock":4}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	repo := &siteConnectionRepoStub{}
+	svc := siteconnectionapp.NewService(repo, "test-secret-key", t.TempDir())
+	conn, err := svc.Create(siteconnectionapp.CreateInput{
+		Name: "Fast accs demo", BaseURL: server.URL, ApiSecret: apiKey,
+		Protocol: constants.ConnectionProtocolFastAccs,
+	})
+	if err != nil {
+		t.Fatalf("create Fast accs connection failed: %v", err)
+	}
+	if conn.ApiKey != constants.ConnectionProtocolFastAccs || strings.Contains(conn.ApiSecret, apiKey) {
+		t.Fatalf("Fast accs key should be stored encrypted, connection=%+v", conn)
+	}
+	repo.conn.ID = 1
+
+	ping, err := svc.Ping(1)
+	if err != nil {
+		t.Fatalf("ping Fast accs failed: %v", err)
+	}
+	if ping.Balance != "12.5" || ping.Currency != "USD" || !ping.TestMode {
+		t.Fatalf("unexpected Fast accs ping result: %+v", ping)
+	}
+
+	result, err := svc.FastAccsRequest(t.Context(), 1, siteconnectionapp.FastAccsRequest{Action: "products"})
+	if err != nil {
+		t.Fatalf("list Fast accs products failed: %v", err)
+	}
+	var data struct {
+		Products []struct {
+			ID string `json:"id"`
+		} `json:"products"`
+	}
+	if err := json.Unmarshal(result.Body, &data); err != nil || len(data.Products) != 1 || data.Products[0].ID != "colombia" {
+		t.Fatalf("unexpected product response: body=%s err=%v", result.Body, err)
+	}
+
+	_, err = svc.FastAccsRequest(t.Context(), 1, siteconnectionapp.FastAccsRequest{
+		Action: "create_order", Payload: json.RawMessage(`{"items":[{"product":"colombia","quantity":1}],"expected_total":1}`),
+	})
+	if !errors.Is(err, siteconnectioncontract.ErrInvalid) {
+		t.Fatalf("expected order without idempotency key to be rejected, got %v", err)
+	}
+}
+
+func TestOOEEXConnectionStoresKeyEncryptedAndPingsBalance(t *testing.T) {
+	const apiKey = "hb_live_demo_key"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("X-Api-Key"); got != apiKey {
+			t.Errorf("unexpected OOEEX API key header: %q", got)
+		}
+		if r.URL.Path != "/api/v1/balance" {
+			t.Errorf("unexpected OOEEX path %s", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"balance":18.75,"currency":"USD"}`))
+	}))
+	defer server.Close()
+
+	repo := &siteConnectionRepoStub{}
+	svc := siteconnectionapp.NewService(repo, "test-secret-key", t.TempDir())
+	conn, err := svc.Create(siteconnectionapp.CreateInput{
+		Name: "OOEEX demo", BaseURL: server.URL, ApiSecret: apiKey,
+		Protocol: constants.ConnectionProtocolOOEEX,
+	})
+	if err != nil {
+		t.Fatalf("create OOEEX connection failed: %v", err)
+	}
+	if conn.ApiKey != constants.ConnectionProtocolOOEEX || strings.Contains(conn.ApiSecret, apiKey) {
+		t.Fatalf("OOEEX key should be stored encrypted, connection=%+v", conn)
+	}
+	repo.conn.ID = 1
+
+	ping, err := svc.Ping(1)
+	if err != nil {
+		t.Fatalf("ping OOEEX failed: %v", err)
+	}
+	if ping.SiteName != "OOEEX" || ping.Balance != "18.75" || ping.Currency != "USD" {
+		t.Fatalf("unexpected OOEEX ping result: %+v", ping)
+	}
+}
 
 func TestSiteConnectionServicePingReturnsAdapterCreationError(t *testing.T) {
 	appSecretKey := "test-secret-key"

@@ -1,5 +1,7 @@
 package application
 
+import "encoding/json"
+
 // CreateInput 创建对接连接输入。
 type CreateInput struct {
 	Name               string  `json:"name"`
@@ -43,5 +45,21 @@ type PingResult struct {
 	UserID          uint                   `json:"user_id"`
 	Balance         string                 `json:"balance"`
 	Currency        string                 `json:"currency"`
+	TestMode        bool                   `json:"test_mode,omitempty"`
 	MemberLevel     map[string]interface{} `json:"member_level,omitempty"`
+}
+
+// FastAccsRequest 是后台供应商控制台请求。Action 是白名单枚举，不接受任意 URL。
+type FastAccsRequest struct {
+	Action     string            `json:"action"`
+	ResourceID string            `json:"resource_id,omitempty"`
+	Query      map[string]string `json:"query,omitempty"`
+	Payload    json.RawMessage   `json:"payload,omitempty"`
+}
+
+// FastAccsResponse 包含上游响应和仅供界面显示的测试密钥标记。
+type FastAccsResponse struct {
+	Body        json.RawMessage
+	ContentType string
+	TestMode    bool
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	categorydomain "github.com/dujiao-next/internal/modules/catalog/category/domain"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
@@ -126,6 +127,11 @@ func (r *ProductStore) List(filter productcontract.ListFilter) ([]productdomain.
 	if err := query.Order("sort_order DESC, created_at DESC").Find(&products).Error; err != nil {
 		return nil, 0, err
 	}
+	if filter.WithCategory {
+		if err := r.hydrateCategoryIcons(products); err != nil {
+			return nil, 0, err
+		}
+	}
 
 	return products, total, nil
 }
@@ -212,6 +218,9 @@ func (r *ProductStore) GetBySlug(slug string, onlyActive bool) (*productdomain.P
 		}
 		return nil, err
 	}
+	if err := r.hydrateCategoryIcons([]productdomain.Product{product}); err != nil {
+		return nil, err
+	}
 	return &product, nil
 }
 
@@ -231,6 +240,9 @@ func (r *ProductStore) GetByID(id string) (*productdomain.Product, error) {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}
+		return nil, err
+	}
+	if err := r.hydrateCategoryIcons([]productdomain.Product{product}); err != nil {
 		return nil, err
 	}
 	return &product, nil
@@ -254,7 +266,41 @@ func (r *ProductStore) GetAdminByID(id string) (*productdomain.Product, error) {
 		}
 		return nil, err
 	}
+	if err := r.hydrateCategoryIcons([]productdomain.Product{product}); err != nil {
+		return nil, err
+	}
 	return &product, nil
+}
+
+func (r *ProductStore) hydrateCategoryIcons(products []productdomain.Product) error {
+	categoryIDs := make(map[uint]struct{})
+	for index := range products {
+		if products[index].Category.ID > 0 {
+			categoryIDs[products[index].Category.ID] = struct{}{}
+		}
+	}
+	if len(categoryIDs) == 0 {
+		return nil
+	}
+
+	var categories []categorydomain.Category
+	if err := r.db.Where("deleted_at IS NULL").Find(&categories).Error; err != nil {
+		return err
+	}
+	categorydomain.ResolveEffectiveIcons(categories)
+	byID := make(map[uint]*categorydomain.Category, len(categories))
+	for index := range categories {
+		byID[categories[index].ID] = &categories[index]
+	}
+	for index := range products {
+		if products[index].Category.ID == 0 {
+			continue
+		}
+		if category := byID[products[index].Category.ID]; category != nil {
+			products[index].Category.EffectiveIcon = category.EffectiveIcon
+		}
+	}
+	return nil
 }
 
 // ListByIDs 批量获取商品

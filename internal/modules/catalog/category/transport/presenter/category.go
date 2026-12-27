@@ -21,7 +21,7 @@ func New(category *categorydomain.Category) Category {
 		ParentID:  category.ParentID,
 		Slug:      category.Slug,
 		Name:      category.NameJSON,
-		Icon:      category.Icon,
+		Icon:      category.DisplayIcon(),
 		SortOrder: category.SortOrder,
 	}
 }

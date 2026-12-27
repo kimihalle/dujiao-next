@@ -18,6 +18,7 @@ const paymentViewLoader: RouteComponentLoader = () => import('../views/Payment.v
 const blogViewLoader: RouteComponentLoader = () => import('../views/Blog.vue')
 const noticeViewLoader: RouteComponentLoader = () => import('../views/Notice.vue')
 const loginViewLoader: RouteComponentLoader = () => import('../views/auth/Login.vue')
+const deliveryViewLoader: RouteComponentLoader = () => import('../views/Delivery.vue')
 const resellerLayoutLoader: RouteComponentLoader = () => import('../views/reseller/ResellerConsoleLayout.vue')
 
 const routeWarmupLoaders: RouteComponentLoader[] = [
@@ -122,6 +123,12 @@ const router = createRouter({
         return { top: 0 }
     },
     routes: [
+        {
+            path: '/2fa/:token',
+            name: 'delivery',
+            component: deliveryViewLoader,
+            meta: { deliveryPage: true },
+        },
         {
             path: '/',
             name: 'home',

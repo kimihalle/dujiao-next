@@ -107,25 +107,22 @@ func (h *PublicHandler) decorateUpstreamStock(product *productdomain.Product, it
 	// 通过本地商品 ID 查找 product mapping
 	mapping, err := h.mappings.GetByLocalProductID(product.ID)
 	if err != nil || mapping == nil {
-		// 没有映射记录，降级为显示有库存（避免误售罄）
-		item.Product.FulfillmentType = constants.FulfillmentTypeManual
-		item.StockStatus = constants.ProductStockStatusInStock
-		item.IsSoldOut = false
+		// 没有上游映射就不能安全采购，必须显示无库存，不能把它误售成手动发货。
+		item.Product.FulfillmentType = constants.FulfillmentTypeUpstream
+		item.StockStatus = constants.ProductStockStatusOutOfStock
+		item.IsSoldOut = true
 		return
 	}
 
-	// 根据上游原始交付类型设置展示类型：auto 还是 manual
-	displayType := mapping.UpstreamFulfillmentType
-	if displayType != constants.FulfillmentTypeAuto {
-		displayType = constants.FulfillmentTypeManual
-	}
-	item.Product.FulfillmentType = displayType
+	// 本站付款后会自动创建上游采购单，因此前台显示“上游代采”，
+	// 不把供应商侧的交付方式误标成本站的手动发货。
+	item.Product.FulfillmentType = constants.FulfillmentTypeUpstream
 
 	// 获取该映射下的所有 SKU 映射
 	skuMappings, err := h.skuMappings.ListByProductMapping(mapping.ID)
 	if err != nil || len(skuMappings) == 0 {
-		item.StockStatus = constants.ProductStockStatusInStock
-		item.IsSoldOut = false
+		item.StockStatus = constants.ProductStockStatusOutOfStock
+		item.IsSoldOut = true
 		return
 	}
 
@@ -150,19 +147,10 @@ func (h *PublicHandler) decorateUpstreamStock(product *productdomain.Product, it
 		hasActiveMapping = true
 		sku.UpstreamStock = sm.UpstreamStock
 
-		// 根据展示类型填充对应的库存字段，让前端详情页的库存判断逻辑正确工作
-		if displayType == constants.FulfillmentTypeAuto {
-			if sm.UpstreamStock == -1 {
-				sku.AutoStockAvailable = -1 // 前端对 auto 类型 -1 不做特殊处理，但总量为负时不限购
-			} else {
-				sku.AutoStockAvailable = int64(sm.UpstreamStock)
-			}
+		if sm.UpstreamStock == -1 {
+			sku.AutoStockAvailable = -1
 		} else {
-			if sm.UpstreamStock == -1 {
-				sku.ManualStockTotal = constants.ManualStockUnlimited
-			} else {
-				sku.ManualStockTotal = sm.UpstreamStock
-			}
+			sku.AutoStockAvailable = int64(sm.UpstreamStock)
 		}
 
 		if sm.UpstreamStock == -1 {
@@ -179,21 +167,13 @@ func (h *PublicHandler) decorateUpstreamStock(product *productdomain.Product, it
 	}
 
 	if hasUnlimited {
-		if displayType == constants.FulfillmentTypeAuto {
-			item.AutoStockAvailable = -1
-		} else {
-			item.ManualStockAvailable = constants.ManualStockUnlimited
-		}
+		item.AutoStockAvailable = -1
 		item.StockStatus = constants.ProductStockStatusUnlimited
 		item.IsSoldOut = false
 		return
 	}
 
-	if displayType == constants.FulfillmentTypeAuto {
-		item.AutoStockAvailable = int64(totalStock)
-	} else {
-		item.ManualStockAvailable = totalStock
-	}
+	item.AutoStockAvailable = int64(totalStock)
 
 	item.StockStatus = domaincatalog.StorefrontStockPolicy().Status(int64(totalStock))
 	item.IsSoldOut = item.StockStatus == constants.ProductStockStatusOutOfStock

@@ -92,3 +92,18 @@ func (o *Order) TruncateFulfillmentPayload() {
 		o.Children[i].TruncateFulfillmentPayload()
 	}
 }
+
+// BlocksTXTDownload 合并下载也必须遵守各子订单下单时的限制。
+func (o *Order) BlocksTXTDownload() bool {
+	for i := range o.Items {
+		if o.Items[i].BlockTXTDownload {
+			return true
+		}
+	}
+	for i := range o.Children {
+		if o.Children[i].BlocksTXTDownload() {
+			return true
+		}
+	}
+	return false
+}

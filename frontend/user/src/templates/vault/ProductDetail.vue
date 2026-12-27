@@ -1,7 +1,7 @@
 <template>
   <div class="mx-auto w-full max-w-[1180px] px-6 pb-6">
     <!-- Loading -->
-    <div v-if="loading" class="grid gap-11 py-2.5 lg:grid-cols-2">
+    <div v-if="loading" class="grid gap-8 py-2.5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <div class="h-[380px] rounded-xl bg-[linear-gradient(135deg,#3a3950,var(--ink))] opacity-50"></div>
       <div class="grid content-start gap-4 pt-2">
         <div class="h-7 w-3/5 rounded-md border bg-card"></div>
@@ -20,7 +20,7 @@
         <span class="text-foreground">{{ getLocalizedText(product.title) }}</span>
       </nav>
 
-      <section class="grid gap-11 py-2.5 lg:grid-cols-2">
+      <section class="grid items-start gap-8 py-2.5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <!-- 图区 -->
         <div>
           <div class="relative grid h-[380px] place-items-center overflow-hidden rounded-xl" :class="images.length ? '' : 'bg-[linear-gradient(135deg,#7b74f2,var(--red))]'">
@@ -41,14 +41,14 @@
         </div>
 
         <!-- 购买区 -->
-        <div>
+        <div class="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
           <span v-if="categoryName" class="block truncate text-[13px] font-semibold text-muted-foreground">{{ categoryName }}</span>
-          <h1 class="my-2 mb-3 text-[32px] font-extrabold">{{ getLocalizedText(product.title) }}</h1>
+          <h1 class="mb-3 mt-1 text-[30px] font-extrabold leading-tight sm:text-[32px]">{{ getLocalizedText(product.title) }}</h1>
 
           <div class="mb-1.5 flex flex-wrap gap-2">
             <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-semibold" :class="stockPillTone">{{ getStockStatusLabel(product) }}</span>
             <span class="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--teal-soft)] px-2.5 py-1 text-[12.5px] font-semibold text-[color:var(--teal-strong)]">
-              <component :is="product.fulfillment_type === 'auto' ? Zap : Pencil" class="h-3.5 w-3.5" />
+              <component :is="product.fulfillment_type !== 'manual' ? Zap : Pencil" class="h-3.5 w-3.5" />
               {{ getFulfillmentTypeLabel(product.fulfillment_type) }}
             </span>
             <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-semibold" :class="product.purchase_type === 'guest' ? 'bg-[color:var(--gold-soft)] text-[color:var(--gold-strong)]' : 'bg-[color:var(--teal-soft)] text-[color:var(--teal-strong)]'">
@@ -119,8 +119,8 @@
           <!-- 批发规则 -->
           <div v-if="selectedSkuWholesaleRules.length" class="mb-[18px] rounded-md bg-[color:var(--teal-soft)] px-[15px] py-3">
             <h4 class="mb-2 text-[13.5px] font-bold text-[color:var(--teal-strong)]">{{ t('products.wholesaleRulesTitle') }}</h4>
-            <div class="flex flex-wrap gap-1.5">
-              <span v-for="tier in selectedSkuWholesaleRules" :key="`${tier.sku_id || tier.sku_code || 'all'}-${tier.min_quantity}`" class="inline-flex items-center rounded-full bg-card px-2.5 py-1 text-[12.5px] font-semibold text-[color:var(--teal-strong)]">{{ formatWholesaleTier(tier) }}</span>
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <span v-for="tier in selectedSkuWholesaleRules" :key="`${tier.sku_id || tier.sku_code || 'all'}-${tier.min_quantity}`" class="flex min-h-11 items-center justify-center rounded-xl border border-[color:var(--teal)]/15 bg-card px-3 py-2 text-center text-[12.5px] font-semibold text-[color:var(--teal-strong)]">{{ formatWholesaleTier(tier) }}</span>
             </div>
           </div>
 
@@ -135,12 +135,15 @@
           <!-- 规格 -->
           <div v-if="activeSkus.length" class="my-5">
             <div class="mb-2.5 text-[13px] font-bold uppercase tracking-[0.04em] text-muted-foreground">{{ t('productDetail.skuTitle') }}</div>
-            <div class="flex flex-wrap gap-2.5">
+            <div v-if="activeSkus.length === 1" class="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-primary/35 bg-primary/5 px-4 py-3 text-sm font-semibold text-foreground">
+              <span class="min-w-0 truncate">{{ skuDisplayText(activeSkus[0]) }}</span>
+            </div>
+            <div v-else class="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button
                 v-for="sku in activeSkus"
                 :key="sku.id"
                 type="button"
-                class="flex min-w-[86px] flex-col items-start gap-0.5 rounded-sm border-2 px-4 py-2.5 text-sm font-semibold"
+                class="flex min-h-14 flex-col items-start justify-center gap-1 rounded-xl border-2 px-4 py-2.5 text-sm font-semibold transition-colors"
                 :class="[
                   normalizeSkuId(sku.id) === selectedSkuId ? 'border-primary bg-primary/10 text-primary' : 'border-hairline-strong bg-card text-foreground',
                   !isSkuPurchasable(sku) ? 'cursor-not-allowed opacity-[0.42]' : '',
@@ -173,8 +176,8 @@
           <div ref="purchaseActionsRef" class="mt-[18px] flex flex-wrap gap-3">
             <Button v-if="requiresLogin" class="h-12 w-full rounded-full text-[17px] font-bold" @click="goLogin">{{ t('productDetail.loginToBuy') }}</Button>
             <template v-else>
-              <Button class="h-12 flex-1 rounded-full text-[17px] font-bold" :disabled="!canPurchase" @click="buyNow"><Zap /> {{ t('productDetail.buyNow') }}</Button>
-              <Button variant="outline" class="h-12 rounded-full text-[17px] font-bold" :disabled="!canPurchase" @click="addToCart"><ShoppingCart /> {{ t('productDetail.addToCart') }}</Button>
+              <Button class="h-12 min-w-0 flex-1 rounded-xl text-[16px] font-bold" :disabled="!canPurchase" @click="buyNow"><Zap /> {{ t('productDetail.buyNow') }}</Button>
+              <Button variant="outline" class="h-12 min-w-0 flex-1 rounded-xl text-[16px] font-bold" :disabled="!canPurchase" @click="addToCart"><ShoppingCart /> {{ t('productDetail.addToCart') }}</Button>
             </template>
             <div v-if="canShareAffiliateLink" class="w-full space-y-1">
               <Button variant="ghost" class="h-10 w-full rounded-full text-[15px] font-semibold" @click="copyAffiliateLink"><Link2 /> {{ t('productDetail.copyAffiliateLink') }}</Button>
@@ -182,21 +185,21 @@
             </div>
           </div>
 
-          <div class="mt-4 flex items-center gap-3 rounded-md bg-[color:var(--teal-soft)] px-[18px] py-3.5 text-[color:var(--teal-strong)]">
-            <component :is="product.fulfillment_type === 'manual' ? Pencil : TicketCheck" class="h-[22px] w-[22px] flex-none" />
-            <span class="text-sm font-semibold">{{ product.fulfillment_type === 'manual' ? t('productDetail.deliveryReassuranceManual') : t('productDetail.deliveryReassurance') }}</span>
+          <div class="mt-5 flex items-start gap-3 border-t border-border pt-4 text-muted-foreground">
+            <component :is="product.fulfillment_type === 'manual' ? Pencil : TicketCheck" class="mt-0.5 h-5 w-5 flex-none text-primary" />
+            <span class="text-sm leading-6">{{ product.fulfillment_type === 'manual' ? t('productDetail.deliveryReassuranceManual') : t('productDetail.deliveryReassurance') }}</span>
           </div>
         </div>
       </section>
 
       <!-- 描述 / 详情 -->
-      <section v-if="getLocalizedText(product.description) || product.content" class="py-9">
-        <div class="mb-[22px] mt-3 flex gap-[26px] border-b-2">
-          <span class="-mb-0.5 border-b-[3px] border-primary py-3.5 text-base font-bold text-foreground">{{ t('productDetail.details') }}</span>
+      <section v-if="productDescription || hasProductContent" class="border-t border-border py-8">
+        <div class="mb-5 flex items-center border-b border-border">
+          <h2 class="border-b-2 border-primary py-3 text-base font-bold text-foreground">{{ t('productDetail.details') }}</h2>
         </div>
-        <div class="prose max-w-none dark:prose-invert prose-a:text-primary prose-img:rounded-md">
-          <p v-if="getLocalizedText(product.description)">{{ getLocalizedText(product.description) }}</p>
-          <div v-if="product.content" v-html="processHtmlForDisplay(getLocalizedText(product.content))"></div>
+        <div class="prose max-w-none dark:prose-invert prose-a:text-primary prose-img:rounded-xl">
+          <p v-if="productDescription">{{ productDescription }}</p>
+          <div v-if="hasProductContent" v-html="productContentHtml"></div>
         </div>
       </section>
 
@@ -212,10 +215,6 @@
           </RouterLink>
         </div>
       </section>
-
-      <div class="py-6 text-center">
-        <Button as-child variant="ghost" size="sm" class="rounded-full"><RouterLink :to="backToListTo"><ArrowLeft /> {{ t('productDetail.backToProducts') }}</RouterLink></Button>
-      </div>
 
       <!-- 移动端固定购买条 -->
       <VaultProductMobileBar
@@ -253,7 +252,7 @@
 import { computed, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  AlertCircle, ArrowLeft, ChevronRight, Link2, Lock, Minus, Package, Pencil, Plus,
+  AlertCircle, ChevronRight, Link2, Lock, Minus, Package, Pencil, Plus,
   RotateCw, ShoppingCart, Tag, TicketCheck, UserPlus, Zap,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
@@ -307,6 +306,15 @@ const {
   mobileBarShowSkuPrice, mobileBarSkuPriceDisplay,
   mobileBarShowProductPromotionPrice, mobileBarProductPromotionPriceDisplay, mobileBarProductPriceDisplay,
 } = useProductDetail({ onLoaded: () => setupMobileBarObserver() })
+
+const productDescription = computed(() => String(getLocalizedText(product.value?.description) || '').trim())
+const productContentHtml = computed(() => processHtmlForDisplay(getLocalizedText(product.value?.content) || ''))
+const hasProductContent = computed(() => {
+  const html = productContentHtml.value
+  if (!html) return false
+  const text = html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;|&#xA0;/gi, ' ').trim()
+  return Boolean(text) || /<(img|video|iframe|table|hr)\b/i.test(html)
+})
 
 const stockPillTone = computed(() => {
   const variant = getStockBadgeVariant(product.value?.stock_status)

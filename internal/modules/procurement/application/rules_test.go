@@ -104,7 +104,20 @@ func TestBuildUpstreamRefundRecords_SortsByCreatedAtAscAndRenumbersID(t *testing
 
 func TestIsRetryableErrorCode(t *testing.T) {
 	nonRetryable := []string{
+		"bad_request",
+		"invalid_callback_url",
+		"invalid_signature",
+		"invalid_api_key",
+		"invalid_timestamp",
+		"timestamp_expired",
+		"missing_auth_headers",
+		"user_disabled",
+		"ip_not_allowed",
 		"insufficient_balance",
+		"insufficient_stock",
+		"product_not_found",
+		"order_not_found",
+		"cancel_not_allowed",
 		"payment_failed",
 		"product_unavailable",
 		"sku_unavailable",

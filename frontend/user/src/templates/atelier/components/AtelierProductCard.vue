@@ -52,7 +52,7 @@
           <span class="inline-flex items-center gap-1">
             <span
               class="h-1.5 w-1.5 shrink-0 rounded-full"
-              :class="product.fulfillment_type === 'auto' ? 'bg-success' : 'bg-muted-foreground/50'"
+              :class="product.fulfillment_type !== 'manual' ? 'bg-success' : 'bg-muted-foreground/50'"
               aria-hidden="true"
             ></span>
             {{ getFulfillmentTypeLabel(product.fulfillment_type) }}
@@ -66,13 +66,13 @@
     <div class="max-md:hidden">
       <span
         class="inline-flex h-6 items-center gap-1.5 rounded-[6px] border px-2 text-[11.5px] font-semibold"
-        :class="product.fulfillment_type === 'auto'
+        :class="product.fulfillment_type !== 'manual'
           ? 'border-success/30 bg-success-soft text-success'
           : 'border-border bg-secondary text-muted-foreground'"
       >
         <span
           class="h-1.5 w-1.5 shrink-0 rounded-full"
-          :class="product.fulfillment_type === 'auto' ? 'bg-success' : 'bg-muted-foreground/60'"
+          :class="product.fulfillment_type !== 'manual' ? 'bg-success' : 'bg-muted-foreground/60'"
           aria-hidden="true"
         ></span>
         <span class="truncate">{{ getFulfillmentTypeLabel(product.fulfillment_type) }}</span>
@@ -157,7 +157,7 @@
             {{ categoryLabel }}
           </span>
           <span v-else class="text-[11px] font-semibold text-muted-foreground">
-            {{ product.fulfillment_type === 'auto' ? t('atelier.autoShort') : t('atelier.manualShort') }}
+            {{ product.fulfillment_type !== 'manual' ? t('atelier.autoShort') : t('atelier.manualShort') }}
           </span>
           <span
             v-if="flag"
@@ -183,13 +183,13 @@
     <div class="mb-4 mt-3 flex flex-wrap items-center gap-1.5">
       <span
         class="inline-flex h-[22px] items-center gap-1.5 rounded-[6px] border px-2 text-[11px] font-semibold"
-        :class="product.fulfillment_type === 'auto'
+        :class="product.fulfillment_type !== 'manual'
           ? 'border-success/30 bg-success-soft text-success'
           : 'border-border bg-secondary text-muted-foreground'"
       >
         <span
           class="h-1.5 w-1.5 shrink-0 rounded-full"
-          :class="product.fulfillment_type === 'auto' ? 'bg-success' : 'bg-muted-foreground/60'"
+          :class="product.fulfillment_type !== 'manual' ? 'bg-success' : 'bg-muted-foreground/60'"
           aria-hidden="true"
         ></span>
         <span>{{ getFulfillmentTypeLabel(product.fulfillment_type) }}</span>

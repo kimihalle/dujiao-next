@@ -256,7 +256,7 @@ onMounted(() => fetchMedia(1))
           {{ batchMode ? t('admin.media.batch.exit') : t('admin.media.batch.mode') }}
         </Button>
         <FileInput
-          accept="image/*"
+          accept="image/*,.svg"
           :multiple="true"
           :disabled="uploading"
           :button-text="uploading ? t('admin.media.uploadProgress', uploadProgress) : t('admin.media.uploadNew')"

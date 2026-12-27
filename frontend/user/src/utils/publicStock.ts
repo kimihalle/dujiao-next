@@ -28,6 +28,19 @@ export const resolveAutoStockLimit = (value: unknown): number | null => {
   return available === -1 ? null : available
 }
 
+export const resolveProductStockQuantity = (product: any): number | null => {
+  if (!product || product.stock_quantity_hidden === true || String(product.stock_display_mode || STOCK_DISPLAY_EXACT).trim() !== STOCK_DISPLAY_EXACT) {
+    return null
+  }
+  const value = product.fulfillment_type === 'manual'
+    ? product.manual_stock_available
+    : product.auto_stock_available
+  const quantity = Number(value)
+  if (!Number.isFinite(quantity)) return null
+  if (quantity === -1) return null
+  return Math.max(Math.floor(quantity), 0)
+}
+
 const normalizeManualStockTotal = (value: unknown) => {
   const numberValue = Number(value)
   if (!Number.isFinite(numberValue)) return 0

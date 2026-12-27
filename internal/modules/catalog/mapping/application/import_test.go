@@ -7,12 +7,45 @@ import (
 	mappingcontract "github.com/dujiao-next/internal/modules/catalog/mapping/contract"
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
-
+	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/dujiao-next/internal/shared/jsonslice"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/dujiao-next/internal/upstream"
 
 	"github.com/shopspring/decimal"
 )
+
+func TestLegacyFastAccsMetadataAllowsRenamedProductAdoption(t *testing.T) {
+	product := &productdomain.Product{
+		Tags:            jsonslice.Strings{"Fast-Accs:canada"},
+		DescriptionJSON: jsonmap.JSON{"zh-CN": "Fast accs 商品代码：canada"},
+	}
+	if !hasLegacyFastAccsMetadata(product) {
+		t.Fatal("expected legacy supplier metadata to be detected")
+	}
+	if hasLegacyFastAccsMetadata(&productdomain.Product{Tags: jsonslice.Strings{"账号", "加拿大"}}) {
+		t.Fatal("ordinary product metadata must not be treated as legacy supplier data")
+	}
+}
+
+func TestFastAccsLegacySlugUsesTheProviderProductReference(t *testing.T) {
+	if got, want := fastAccsLegacySlug("Canada"), "fast-accs-canada"; got != want {
+		t.Fatalf("legacy slug = %q, want %q", got, want)
+	}
+	if got, want := fastAccsLegacySlug("premium.canada"), "fast-accs-premium-canada"; got != want {
+		t.Fatalf("normalized legacy slug = %q, want %q", got, want)
+	}
+}
+
+func TestLegacyFastAccsProductReferenceMustMatch(t *testing.T) {
+	product := &productdomain.Product{Tags: jsonslice.Strings{"fast-accs", "fast-accs:canada"}}
+	if !hasLegacyFastAccsProductRef(product, "Canada") {
+		t.Fatal("expected matching Fast Accs product reference")
+	}
+	if hasLegacyFastAccsProductRef(product, "canada-premium") {
+		t.Fatal("must not adopt a different supplier product")
+	}
+}
 
 func TestConvertUpstreamWholesalePricesRemapsUpstreamSKUScope(t *testing.T) {
 	tiers := convertUpstreamWholesalePrices(productdomain.WholesalePriceTiers{
@@ -198,5 +231,18 @@ func TestBackfillUpstreamCategoryIDsFillsOnlyMissing(t *testing.T) {
 	svc.backfillUpstreamCategoryIDs(context.Background(), adapter, 1, []mappingdomain.Mapping{{ID: 9, UpstreamCategoryID: 5}})
 	if adapter.calls != 0 {
 		t.Fatalf("expected no upstream request when nothing to backfill, got %d", adapter.calls)
+	}
+}
+
+func TestUpstreamProductTitleContainsSearchAcrossLocales(t *testing.T) {
+	title := map[string]interface{}{
+		"zh-CN": "Facebook 英国新鲜账号",
+		"en-US": "Fresh Facebook account",
+	}
+	if !upstreamProductTitleContains(title, "facebook") {
+		t.Fatal("expected case-insensitive title match")
+	}
+	if upstreamProductTitleContains(title, "Threads") {
+		t.Fatal("did not expect unrelated title to match")
 	}
 }

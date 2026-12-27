@@ -49,7 +49,14 @@ func (s *Service) PollUpstreamStatus(procurementOrderID uint) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	detail, err := connection.GetOrder(ctx, procOrder.UpstreamOrderID)
+	var detail *procurementcontract.UpstreamOrder
+	if procOrder.UpstreamOrderID != 0 {
+		detail, err = connection.GetOrder(ctx, procOrder.UpstreamOrderID)
+	} else if refConnection, ok := connection.(procurementcontract.ExternalOrderRefConnection); ok && strings.TrimSpace(procOrder.UpstreamOrderNo) != "" {
+		detail, err = refConnection.GetOrderByRef(ctx, procOrder.UpstreamOrderNo)
+	} else {
+		err = fmt.Errorf("upstream order identifier is missing or unsupported")
+	}
 	if err != nil {
 		logger.Warnw("procurement_poll_status_error",
 			"procurement_order_id", procOrder.ID,
@@ -179,7 +186,7 @@ func (s *Service) requeueStalledSubmissions() {
 }
 
 func (s *Service) syncAcceptedOrder(ctx context.Context, procOrder *procurementdomain.Order) {
-	if procOrder.UpstreamOrderID == 0 {
+	if procOrder.UpstreamOrderID == 0 && strings.TrimSpace(procOrder.UpstreamOrderNo) == "" {
 		return
 	}
 	connection, err := s.connections.Open(procOrder.ConnectionID)
@@ -187,7 +194,14 @@ func (s *Service) syncAcceptedOrder(ctx context.Context, procOrder *procurementd
 		return
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	detail, err := connection.GetOrder(reqCtx, procOrder.UpstreamOrderID)
+	var detail *procurementcontract.UpstreamOrder
+	if procOrder.UpstreamOrderID != 0 {
+		detail, err = connection.GetOrder(reqCtx, procOrder.UpstreamOrderID)
+	} else if refConnection, ok := connection.(procurementcontract.ExternalOrderRefConnection); ok {
+		detail, err = refConnection.GetOrderByRef(reqCtx, procOrder.UpstreamOrderNo)
+	} else {
+		err = fmt.Errorf("upstream order identifier is missing or unsupported")
+	}
 	cancel()
 	if err != nil {
 		logger.Warnw("procurement_sync_accepted_poll_error",

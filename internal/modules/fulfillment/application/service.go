@@ -32,6 +32,7 @@ type Service struct {
 	defaultEmailConfig    config.EmailConfig
 	downstreamCallbackSvc DownstreamCallbackEnqueuer
 	userOAuthIdentityRepo externalidentitycontract.Store
+	deliveryGateway       DeliveryGateway
 }
 
 type BotNotifier interface {
@@ -45,6 +46,11 @@ type DownstreamCallbackEnqueuer interface {
 // SetDownstreamCallbackService 设置下游回调服务（解决循环依赖）
 func (s *Service) SetDownstreamCallbackService(svc DownstreamCallbackEnqueuer) {
 	s.downstreamCallbackSvc = svc
+}
+
+// SetDeliveryGateway 注入上游验证码/文件代理，API 凭证只保留在后端。
+func (s *Service) SetDeliveryGateway(gateway DeliveryGateway) {
+	s.deliveryGateway = gateway
 }
 
 // Options 汇总交付用例依赖。

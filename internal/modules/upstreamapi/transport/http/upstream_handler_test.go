@@ -34,7 +34,7 @@ type catalogFilterProducts struct {
 	pageSize   int
 }
 
-func (s *catalogFilterProducts) ListForUpstreamSync(_ *time.Time, _ bool, _ int, pageSize int, categoryID uint) ([]productdomain.Product, int64, error) {
+func (s *catalogFilterProducts) ListForUpstreamSync(_ *time.Time, _ bool, _ int, pageSize int, categoryID uint, _ string) ([]productdomain.Product, int64, error) {
 	s.categoryID = categoryID
 	s.pageSize = pageSize
 	return nil, 0, nil
@@ -126,13 +126,15 @@ func TestHandleCallbackOwnership(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	cases := []struct {
-		name         string
-		connectionID uint
-		upstreamID   uint
-		payloadID    uint
-		wantHandled  bool
+		name             string
+		connectionID     uint
+		upstreamID       uint
+		payloadID        uint
+		wantHandled      bool
+		loginCartHeaders bool
 	}{
 		{name: "同连接同上游单号放行", connectionID: 1, upstreamID: 88, payloadID: 88, wantHandled: true},
+		{name: "Login-Cart 标准请求头放行", connectionID: 1, upstreamID: 88, payloadID: 88, wantHandled: true, loginCartHeaders: true},
 		{name: "上游单号未落库时只校验连接", connectionID: 1, upstreamID: 0, payloadID: 88, wantHandled: true},
 		{name: "其它连接冒用本地订单号", connectionID: 2, upstreamID: 88, payloadID: 88, wantHandled: false},
 		{name: "上游订单号不匹配", connectionID: 1, upstreamID: 88, payloadID: 99, wantHandled: false},
@@ -163,9 +165,17 @@ func TestHandleCallbackOwnership(t *testing.T) {
 		})
 
 		request := httptest.NewRequest(http.MethodPost, "/api/v1/upstream/callback", bytes.NewReader(body))
-		request.Header.Set(upstreamadapter.HeaderApiKey, "key-1")
-		request.Header.Set(upstreamadapter.HeaderTimestamp, fmt.Sprintf("%d", timestamp))
-		request.Header.Set(upstreamadapter.HeaderSignature,
+		headerApiKey := upstreamadapter.HeaderApiKey
+		headerTimestamp := upstreamadapter.HeaderTimestamp
+		headerSignature := upstreamadapter.HeaderSignature
+		if tc.loginCartHeaders {
+			headerApiKey = upstreamadapter.HeaderLoginCartApiKey
+			headerTimestamp = upstreamadapter.HeaderLoginCartTimestamp
+			headerSignature = upstreamadapter.HeaderLoginCartSignature
+		}
+		request.Header.Set(headerApiKey, "key-1")
+		request.Header.Set(headerTimestamp, fmt.Sprintf("%d", timestamp))
+		request.Header.Set(headerSignature,
 			upstreamadapter.Sign("secret-1", http.MethodPost, "/api/v1/upstream/callback", timestamp, body))
 
 		recorder := httptest.NewRecorder()

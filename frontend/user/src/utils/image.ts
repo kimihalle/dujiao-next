@@ -6,6 +6,9 @@
 export function getImageUrl(path: string | undefined | null): string {
     if (!path) return ''
 
+    // 内置图标与横幅素材由当前 SPA 静态提供，不走 API 域名
+    if (path.startsWith('/category-icons/') || path.startsWith('/banner-presets/')) return path
+
     // 如果已经是完整 URL，直接返回
     if (path.startsWith('http://') || path.startsWith('https://')) {
         return path

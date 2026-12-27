@@ -53,7 +53,7 @@ func (s *session) RetryIntervals() string { return s.connection.RetryIntervals }
 
 func (s *session) CreateOrder(ctx context.Context, request procurementcontract.CreateOrderRequest) (*procurementcontract.CreateOrderResult, error) {
 	result, err := s.adapter.CreateOrder(ctx, upstream.CreateUpstreamOrderReq{
-		SKUID: request.SKUID, Quantity: request.Quantity, ManualFormData: request.ManualFormData,
+		SKUID: request.SKUID, ProductRef: request.ProductRef, Quantity: request.Quantity, ManualFormData: request.ManualFormData,
 		DownstreamOrderNo: request.DownstreamOrderNo, TraceID: request.TraceID, CallbackURL: request.CallbackURL,
 	})
 	if err != nil {
@@ -63,11 +63,32 @@ func (s *session) CreateOrder(ctx context.Context, request procurementcontract.C
 		OK: result.OK, OrderID: result.OrderID, OrderNo: result.OrderNo,
 		Status: result.Status, Amount: result.Amount, Currency: result.Currency,
 		ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage,
+		Fulfillment: fromUpstreamFulfillment(result.Fulfillment),
 	}, nil
 }
 
 func (s *session) GetOrder(ctx context.Context, orderID uint) (*procurementcontract.UpstreamOrder, error) {
 	detail, err := s.adapter.GetOrder(ctx, orderID)
+	if err != nil {
+		return nil, err
+	}
+	result := &procurementcontract.UpstreamOrder{
+		OrderID: detail.OrderID, OrderNo: detail.OrderNo, Status: detail.Status,
+		Amount: detail.Amount, RefundedAmount: detail.RefundedAmount,
+		Currency: detail.Currency, RefundRecords: detail.RefundRecords,
+	}
+	if detail.Fulfillment != nil {
+		result.Fulfillment = fromUpstreamFulfillment(detail.Fulfillment)
+	}
+	return result, nil
+}
+
+func (s *session) GetOrderByRef(ctx context.Context, orderRef string) (*procurementcontract.UpstreamOrder, error) {
+	adapter, ok := s.adapter.(upstream.OrderRefAdapter)
+	if !ok {
+		return nil, errors.New("upstream adapter does not support string order references")
+	}
+	detail, err := adapter.GetOrderByRef(ctx, orderRef)
 	if err != nil {
 		return nil, err
 	}

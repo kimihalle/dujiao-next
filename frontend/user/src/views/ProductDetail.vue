@@ -55,8 +55,8 @@
                 <Lock v-else class="h-3 w-3" />
                 {{ getPurchaseTypeLabel(product.purchase_type) }}
               </Badge>
-              <Badge :variant="product.fulfillment_type === 'auto' ? 'info' : 'neutral'">
-                <Zap v-if="product.fulfillment_type === 'auto'" class="h-3 w-3" />
+              <Badge :variant="product.fulfillment_type !== 'manual' ? 'info' : 'neutral'">
+                <Zap v-if="product.fulfillment_type !== 'manual'" class="h-3 w-3" />
                 <Clock v-else class="h-3 w-3" aria-hidden="true" />
                 {{ getFulfillmentTypeLabel(product.fulfillment_type) }}
               </Badge>

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -52,7 +53,22 @@ func (s *Service) SyncProduct(mappingID uint) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	upProduct, err := adapter.GetProduct(ctx, mapping.UpstreamProductID)
+	var upProduct *upstream.UpstreamProduct
+	var fetchErr error
+	if refAdapter, ok := adapter.(upstream.ProductRefAdapter); ok {
+		if skuMappings, mapErr := s.skuMappings.ListByProductMapping(mapping.ID); mapErr == nil {
+			for _, skuMapping := range skuMappings {
+				if strings.TrimSpace(skuMapping.UpstreamSKURef) != "" {
+					upProduct, fetchErr = refAdapter.GetProductByRef(ctx, skuMapping.UpstreamSKURef)
+					break
+				}
+			}
+		}
+	}
+	if upProduct == nil && fetchErr == nil {
+		upProduct, fetchErr = adapter.GetProduct(ctx, mapping.UpstreamProductID)
+	}
+	err = fetchErr
 	if err != nil {
 		// 上游软删除 → 标记本地为 deleted，自动停用映射
 		if errors.Is(err, upstream.ErrUpstreamProductDeleted) {
@@ -220,6 +236,7 @@ func (s *Service) SyncProduct(mappingID uint) error {
 			ProductMappingID: mappingID,
 			LocalSKUID:       newLocalSKU.ID,
 			UpstreamSKUID:    upSKU.ID,
+			UpstreamSKURef:   upSKU.ExternalRef,
 			UpstreamPrice:    money.FromDecimal(skuPrice.Round(2)),
 			UpstreamIsActive: upSKU.IsActive,
 			UpstreamStock:    upSKU.StockQuantity,
@@ -670,6 +687,14 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 	return nil
 }
 
+func appendFastAccsPhoneCode(title, phoneCode string) string {
+	title = strings.TrimSpace(title)
+	if strings.Contains(title, phoneCode) {
+		return title
+	}
+	return strings.TrimSpace(title + " " + phoneCode)
+}
+
 // syncProductFromData 使用已拉取的上游数据同步单个映射（不再发 HTTP 请求）
 // 调用方应保证 upProduct.IsActive == true（下架/删除分支由 caller 处理）
 // applyPrice=false 表示这一轮不能安全改价（例如配置了分类加价但分类树拉取失败）：
@@ -685,8 +710,29 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 		return
 	}
 
+	productChanged := false
 	if upProduct.ManualFormSchema != nil {
 		localProduct.ManualFormSchemaJSON = upProduct.ManualFormSchema
+		productChanged = true
+	}
+	if conn.Protocol == constants.ConnectionProtocolFastAccs {
+		if phoneCode := strings.TrimSpace(upProduct.PhoneCode); phoneCode != "" {
+			if localProduct.TitleJSON == nil && len(upProduct.Title) > 0 {
+				localProduct.TitleJSON = upProduct.Title
+				productChanged = true
+			}
+			for locale, value := range localProduct.TitleJSON {
+				if title, ok := value.(string); ok {
+					updatedTitle := appendFastAccsPhoneCode(title, phoneCode)
+					if updatedTitle != title {
+						localProduct.TitleJSON[locale] = updatedTitle
+						productChanged = true
+					}
+				}
+			}
+		}
+	}
+	if productChanged {
 		_ = s.products.Update(localProduct)
 	}
 
@@ -737,6 +783,7 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 			continue
 		}
 		skuMappings[i].UpstreamPrice = money.FromDecimal(upPrice.Round(2))
+		skuMappings[i].UpstreamSKURef = upSKU.ExternalRef
 		skuMappings[i].UpstreamIsActive = upSKU.IsActive
 		skuMappings[i].StockSyncedAt = now
 		skuMappings[i].UpstreamStock = upSKU.StockQuantity
@@ -789,6 +836,7 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 				ProductMappingID: mapping.ID,
 				LocalSKUID:       newLocalSKU.ID,
 				UpstreamSKUID:    upSKU.ID,
+				UpstreamSKURef:   upSKU.ExternalRef,
 				UpstreamPrice:    money.FromDecimal(skuPrice.Round(2)),
 				UpstreamIsActive: upSKU.IsActive,
 				UpstreamStock:    upSKU.StockQuantity,

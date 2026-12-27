@@ -12,12 +12,18 @@ import (
 )
 
 const (
-	// HeaderApiKey API Key header
+	// HeaderApiKey 旧版 Dujiao-Next API Key header。
 	HeaderApiKey = "Dujiao-Next-Api-Key"
-	// HeaderTimestamp 时间戳 header
+	// HeaderTimestamp 旧版 Dujiao-Next 时间戳 header。
 	HeaderTimestamp = "Dujiao-Next-Timestamp"
-	// HeaderSignature 签名 header
+	// HeaderSignature 旧版 Dujiao-Next 签名 header。
 	HeaderSignature = "Dujiao-Next-Signature"
+	// HeaderLoginCartApiKey Login-Cart API v1 canonical API Key header。
+	HeaderLoginCartApiKey = "Login-Cart-Api-Key"
+	// HeaderLoginCartTimestamp Login-Cart API v1 canonical timestamp header。
+	HeaderLoginCartTimestamp = "Login-Cart-Timestamp"
+	// HeaderLoginCartSignature Login-Cart API v1 canonical signature header。
+	HeaderLoginCartSignature = "Login-Cart-Signature"
 
 	// MaxTimestampSkew 最大时间戳偏差（秒）
 	MaxTimestampSkew = 60

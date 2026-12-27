@@ -13,6 +13,7 @@ type Options struct {
 	DownstreamCallback procurementcontract.DownstreamCallbackEnqueuer
 	BotNotifier        procurementcontract.BotFulfillmentNotifier
 	Notifications      procurementcontract.FailureNotifier
+	DeliveryLinker     procurementcontract.DeliveryLinker
 }
 
 type Service struct {
@@ -26,6 +27,7 @@ type Service struct {
 	downstreamCallback procurementcontract.DownstreamCallbackEnqueuer
 	botNotifier        procurementcontract.BotFulfillmentNotifier
 	notifications      procurementcontract.FailureNotifier
+	deliveryLinker     procurementcontract.DeliveryLinker
 }
 
 var _ procurementcontract.UseCase = (*Service)(nil)
@@ -36,6 +38,6 @@ func NewService(options Options) *Service {
 		mappingRepo: options.ProductMappings, skuMapRepo: options.SKUMappings,
 		connections: options.Connections, queue: options.Queue,
 		orderLifecycle: options.OrderLifecycle, downstreamCallback: options.DownstreamCallback,
-		botNotifier: options.BotNotifier, notifications: options.Notifications,
+		botNotifier: options.BotNotifier, notifications: options.Notifications, deliveryLinker: options.DeliveryLinker,
 	}
 }

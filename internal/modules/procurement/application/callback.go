@@ -8,6 +8,7 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/logger"
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
+	"github.com/dujiao-next/internal/shared/jsonmap"
 )
 
 // HandleUpstreamCallback 处理上游回调通知
@@ -22,6 +23,14 @@ func (s *Service) HandleUpstreamCallback(procurementOrderID uint, upstreamStatus
 
 	now := time.Now()
 	upstreamStatus = strings.ToLower(strings.TrimSpace(upstreamStatus))
+	if fulfillment != nil && (upstreamStatus == "delivered" || upstreamStatus == "completed" || upstreamStatus == "fulfilled") {
+		if localOrder, loadErr := s.orderRepo.GetByID(procOrder.LocalOrderID); loadErr == nil && localOrder != nil && len(localOrder.Items) > 0 {
+			if fulfillment.DeliveryData == nil {
+				fulfillment.DeliveryData = map[string]interface{}{}
+			}
+			fulfillment.DeliveryData["allow_downloads"] = !localOrder.Items[0].BlockTXTDownload
+		}
+	}
 
 	// 状态机守卫：已进入终态的采购单不再接受交付 / 取消回调
 	if !isUpstreamTransitionAllowed(procOrder.Status, upstreamStatus) {
@@ -35,6 +44,24 @@ func (s *Service) HandleUpstreamCallback(procurementOrderID uint, upstreamStatus
 
 	switch upstreamStatus {
 	case "delivered", "completed", "fulfilled":
+		if fulfillment != nil && s.deliveryLinker == nil {
+			for _, key := range []string{"accounts", "items"} {
+				switch rows := fulfillment.DeliveryData[key].(type) {
+				case []interface{}:
+					if len(rows) > 0 {
+						return fmt.Errorf("upstream account delivery linker is not configured")
+					}
+				case []map[string]interface{}:
+					if len(rows) > 0 {
+						return fmt.Errorf("upstream account delivery linker is not configured")
+					}
+				case []jsonmap.JSON:
+					if len(rows) > 0 {
+						return fmt.Errorf("upstream account delivery linker is not configured")
+					}
+				}
+			}
+		}
 		// 先在一个事务里复核本地订单、写交付记录并置为已交付（幂等），再推进采购单状态；
 		// 写入失败时采购单保持非终态以便上游重试
 		delivered := true
@@ -43,6 +70,16 @@ func (s *Service) HandleUpstreamCallback(procurementOrderID uint, upstreamStatus
 			delivered, err = s.createUpstreamFulfillment(procOrder.LocalOrderID, fulfillment, now)
 			if err != nil {
 				logger.Warnw("procurement_create_fulfillment_failed",
+					"procurement_order_id", procOrder.ID,
+					"local_order_id", procOrder.LocalOrderID,
+					"error", err,
+				)
+				return err
+			}
+		}
+		if delivered && fulfillment != nil && s.deliveryLinker != nil {
+			if err := s.deliveryLinker.CreateForUpstreamOrder(procOrder.LocalOrderID, procOrder.ConnectionID, procOrder.UpstreamOrderID); err != nil {
+				logger.Warnw("procurement_create_delivery_links_failed",
 					"procurement_order_id", procOrder.ID,
 					"local_order_id", procOrder.LocalOrderID,
 					"error", err,

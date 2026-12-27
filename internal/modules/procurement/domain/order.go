@@ -87,5 +87,6 @@ type LocalOrderItem struct {
 	Quantity                 int          `json:"quantity"`
 	TotalPrice               money.Amount `json:"total_price"`
 	FulfillmentType          string       `json:"fulfillment_type"`
+	BlockTXTDownload         bool         `json:"block_txt_download"`
 	ManualFormSubmissionJSON jsonmap.JSON `json:"manual_form_submission"`
 }

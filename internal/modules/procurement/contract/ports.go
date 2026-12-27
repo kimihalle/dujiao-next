@@ -33,6 +33,12 @@ type SKUMappingReader interface {
 	FindUpstreamSKUID(skuID uint) (upstreamSKUID uint, found bool, err error)
 }
 
+// ExternalSKURefReader exposes string identifiers for providers that do not use
+// numeric SKU IDs. Implementations may omit this optional capability.
+type ExternalSKURefReader interface {
+	FindUpstreamSKURef(skuID uint) (externalRef string, found bool, err error)
+}
+
 type ConnectionProvider interface {
 	Open(connectionID uint) (UpstreamConnection, error)
 }
@@ -40,6 +46,11 @@ type ConnectionProvider interface {
 type Enqueuer interface {
 	EnqueueSubmit(procurementOrderID uint, delay time.Duration) error
 	EnqueuePoll(procurementOrderID uint, delay time.Duration) error
+}
+
+// DeliveryLinker 在采购完成后为账号商品创建 UUID 交付入口。
+type DeliveryLinker interface {
+	CreateForUpstreamOrder(localOrderID, connectionID, upstreamOrderID uint) error
 }
 
 type OrderLifecycle interface {

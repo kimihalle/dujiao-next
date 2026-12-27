@@ -29,6 +29,7 @@ type Fulfillment struct {
 
 type CreateOrderRequest struct {
 	SKUID             uint
+	ProductRef        string
 	Quantity          int
 	ManualFormData    jsonmap.JSON
 	DownstreamOrderNo string
@@ -45,6 +46,7 @@ type CreateOrderResult struct {
 	Currency     string
 	ErrorCode    string
 	ErrorMessage string
+	Fulfillment  *Fulfillment
 }
 
 type UpstreamOrder struct {
@@ -56,6 +58,10 @@ type UpstreamOrder struct {
 	Currency       string
 	Fulfillment    *Fulfillment
 	RefundRecords  []jsonmap.JSON
+}
+
+type ExternalOrderRefConnection interface {
+	GetOrderByRef(ctx context.Context, orderRef string) (*UpstreamOrder, error)
 }
 
 type UpstreamConnection interface {

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   normalizeAutoStock,
+  resolveProductStockQuantity,
   resolveAutoStockLimit,
   resolveSkuAvailableStock,
   resolveSkuStockDisplay,
@@ -61,4 +62,26 @@ test('range public stock returns bucket without exact count', () => {
 
   assert.equal(resolveSkuAvailableStock(product, sku), null)
   assert.deepEqual(resolveSkuStockDisplay(product, sku), { kind: 'range', min: 21, max: 50 })
+})
+
+
+test('exact product stock count is available for manual and both automated fulfillment types', () => {
+  assert.equal(resolveProductStockQuantity({
+    fulfillment_type: 'manual', stock_display_mode: 'exact', manual_stock_available: 12,
+  }), 12)
+  assert.equal(resolveProductStockQuantity({
+    fulfillment_type: 'auto', stock_display_mode: 'exact', auto_stock_available: 28,
+  }), 28)
+  assert.equal(resolveProductStockQuantity({
+    fulfillment_type: 'upstream', stock_display_mode: 'exact', auto_stock_available: 170,
+  }), 170)
+})
+
+test('product stock count stays hidden for masked and unlimited inventory', () => {
+  assert.equal(resolveProductStockQuantity({
+    fulfillment_type: 'upstream', stock_display_mode: 'status', auto_stock_available: 28,
+  }), null)
+  assert.equal(resolveProductStockQuantity({
+    fulfillment_type: 'upstream', stock_display_mode: 'exact', auto_stock_available: -1,
+  }), null)
 })

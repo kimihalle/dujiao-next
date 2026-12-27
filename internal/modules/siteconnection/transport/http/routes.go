@@ -12,4 +12,6 @@ func RegisterAdminRoutes(admin gin.IRoutes, handler *AdminHandler) {
 	admin.POST("/site-connections/:id/ping", handler.PingSiteConnection)
 	admin.PUT("/site-connections/:id/status", handler.UpdateSiteConnectionStatus)
 	admin.POST("/site-connections/:id/reapply-markup", handler.ReapplyConnectionMarkup)
+	admin.POST("/site-connections/:id/exchange-rate/refresh", handler.RefreshExchangeRate)
+	admin.POST("/site-connections/:id/fast-accs/actions", handler.FastAccsAction)
 }

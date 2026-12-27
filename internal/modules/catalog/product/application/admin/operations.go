@@ -7,7 +7,7 @@ import (
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 )
 
-// Delete 删除商品，并在确认无库存和成交记录后级联清理关联数据。
+// Delete 删除商品，并在确认无库存后级联清理关联数据；历史订单快照不受影响。
 func (s *AdminService) Delete(id string) error {
 	product, err := s.products.GetByID(id)
 	if err != nil {
@@ -31,14 +31,6 @@ func (s *AdminService) Delete(id string) error {
 	}
 	if reserved > 0 {
 		return productcontract.ErrProductHasStock
-	}
-
-	orderCount, err := s.orders.CountOrderItemsByProduct(product.ID)
-	if err != nil {
-		return err
-	}
-	if orderCount > 0 {
-		return productcontract.ErrProductHasOrderRecord
 	}
 
 	return s.transactions.WithinTransaction(func(repositories DeleteRepositories) error {

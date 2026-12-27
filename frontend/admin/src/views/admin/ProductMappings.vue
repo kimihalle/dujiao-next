@@ -25,6 +25,8 @@ const { refreshing, refreshList } = useListRefresh()
 const mappings = ref<(AdminProductMapping & { product?: AdminProduct })[]>([])
 const connections = ref<AdminSiteConnection[]>([])
 const categories = ref<AdminCategory[]>([])
+const siteCurrency = ref('CNY')
+const exchangeRateRefreshing = ref(false)
 const categoryMap = computed(() => createAdminCategoryMap(categories.value))
 const categoryChildCountMap = computed(() => createAdminCategoryChildCountMap(categories.value))
 const categoryOptions = computed(() => flattenAdminCategories(categories.value).map((item) => ({
@@ -58,6 +60,7 @@ interface UpstreamSku {
   spec_values?: Record<string, string>
   price_amount: number | string
   stock_status: string
+  stock_quantity?: number
   is_active: boolean
 }
 
@@ -85,6 +88,7 @@ const detailData = ref<MappingDetail | null>(null)
 // Import dialog
 const showImportModal = ref(false)
 const importConnectionId = ref('')
+const importSearch = ref('')
 const importCategoryId = ref('__none__')
 const upstreamProducts = ref<UpstreamProduct[]>([])
 const mappedUpstreamIds = ref<Set<number>>(new Set())
@@ -95,6 +99,7 @@ const upstreamTotal = ref(0)
 const upstreamPageSize = 50
 const selectedProductIds = ref<Set<number>>(new Set())
 const importExpandedIds = ref<Set<number>>(new Set())
+const isImportSearching = computed(() => importSearch.value.trim().length > 0)
 const importing = ref(false)
 const importProgress = ref({ done: 0, total: 0, success: 0 })
 
@@ -205,13 +210,49 @@ const toLocalCurrency = (upstreamPrice: number, connectionId: number): number =>
   return upstreamPrice * getConnectionExchangeRate(connectionId)
 }
 
+const formatUpstreamStock = (value: number | undefined): string => {
+  const stock = Number(value ?? 0)
+  if (stock < 0) return t('productMappings.import.unlimited')
+  return new Intl.NumberFormat().format(stock)
+}
+
 // --- Fetch ---
 
 const fetchConnections = async () => {
   try {
-    const res = await adminAPI.getSiteConnections({ page_size: 100 })
-    connections.value = res.data.data || []
-  } catch { connections.value = [] }
+    const [connectionsResponse, settingsResponse] = await Promise.all([
+      adminAPI.getSiteConnections({ page_size: 100 }),
+      adminAPI.getSettings({ key: 'site_config' }),
+    ])
+    connections.value = connectionsResponse.data.data || []
+    const currency = String((settingsResponse.data?.data as Record<string, unknown> | undefined)?.currency || 'CNY').trim().toUpperCase()
+    if (/^[A-Z]{3}$/.test(currency)) siteCurrency.value = currency
+  } catch {
+    try {
+      const res = await adminAPI.getSiteConnections({ page_size: 100 })
+      connections.value = res.data.data || []
+    } catch { connections.value = [] }
+  }
+}
+
+// 导入前强制刷新一次汇率，禁止把 USD 的数字直接当作本地货币写入。
+const ensureImportExchangeRate = async (): Promise<boolean> => {
+  const connectionId = Number(importConnectionId.value)
+  const connection = connections.value.find((item) => item.id === connectionId)
+  if (!connection || connection.protocol === 'fast-accs') return true
+  exchangeRateRefreshing.value = true
+  try {
+    const response = await adminAPI.refreshSiteConnectionExchangeRate(connectionId, siteCurrency.value)
+    const rate = Number((response.data?.data as { rate?: number } | undefined)?.rate)
+    if (!Number.isFinite(rate) || rate <= 0) throw new Error('invalid exchange rate')
+    connection.exchange_rate = rate
+    return true
+  } catch (err: any) {
+    notifyError(t('productMappings.import.exchangeRateRequired') + (err?.response?.data?.message ? `: ${err.response.data.message}` : ''))
+    return false
+  } finally {
+    exchangeRateRefreshing.value = false
+  }
 }
 
 const fetchCategories = async () => {
@@ -409,9 +450,16 @@ const getSkuStockSummary = (product: UpstreamProduct) => {
   if (!product.skus || product.skus.length === 0) return '-'
   const total = product.skus.length
   const inStock = product.skus.filter((s) => isSkuAvailable(s.stock_status)).length
-  if (inStock === total) return t('productMappings.import.stockAllInStock')
-  if (inStock === 0) return t('productMappings.import.stockAllOutOfStock')
-  return t('productMappings.import.stockPartial', { inStock, total })
+  const status = inStock === total
+    ? t('productMappings.import.stockAllInStock')
+    : inStock === 0
+      ? t('productMappings.import.stockAllOutOfStock')
+      : t('productMappings.import.stockPartial', { inStock, total })
+  const quantities = product.skus.map((sku) => Number(sku.stock_quantity ?? 0))
+  const stock = quantities.some((quantity) => quantity < 0)
+    ? t('productMappings.import.unlimited')
+    : new Intl.NumberFormat().format(quantities.reduce((sum, quantity) => sum + (Number.isFinite(quantity) ? Math.max(0, Math.floor(quantity)) : 0), 0))
+  return `${t('productMappings.import.skuStock')}: ${stock} · ${status}`
 }
 
 const getSkuStockClass = (product: UpstreamProduct) => {
@@ -425,6 +473,7 @@ const getSkuStockClass = (product: UpstreamProduct) => {
 
 const openImportModal = () => {
   importConnectionId.value = ''
+  importSearch.value = ''
   importCategoryId.value = '__none__'
   upstreamProducts.value = []
   upstreamTotal.value = 0
@@ -447,12 +496,12 @@ const parseUpstreamResult = (res: any): { items: UpstreamProduct[]; total: numbe
   return { items: data?.items || [], total: data?.total || 0, mappedIds: data?.mapped_ids }
 }
 
-const fetchUpstreamProducts = async (connectionId: string) => {
+const fetchUpstreamProducts = async (connectionId: string, search = '') => {
   if (!connectionId) { upstreamProducts.value = []; upstreamTotal.value = 0; mappedUpstreamIds.value = new Set(); return }
   loadingUpstream.value = true
   upstreamPage.value = 1
   try {
-    const res = await adminAPI.getUpstreamProducts({ connection_id: connectionId, page: 1, page_size: upstreamPageSize })
+    const res = await adminAPI.getUpstreamProducts({ connection_id: connectionId, page: 1, page_size: upstreamPageSize, search: search.trim() || undefined })
     const { items, total, mappedIds } = parseUpstreamResult(res)
     upstreamProducts.value = items
     upstreamTotal.value = total
@@ -465,13 +514,20 @@ const loadMoreUpstreamProducts = async () => {
   loadingMoreUpstream.value = true
   try {
     const nextPage = upstreamPage.value + 1
-    const res = await adminAPI.getUpstreamProducts({ connection_id: importConnectionId.value, page: nextPage, page_size: upstreamPageSize })
+    const res = await adminAPI.getUpstreamProducts({ connection_id: importConnectionId.value, page: nextPage, page_size: upstreamPageSize, search: importSearch.value.trim() || undefined })
     const { items, total } = parseUpstreamResult(res)
     upstreamProducts.value.push(...items)
     upstreamTotal.value = total
     upstreamPage.value = nextPage
   } catch { /* ignore */ } finally { loadingMoreUpstream.value = false }
 }
+
+const debouncedImportSearch = useDebounceFn(() => {
+  if (!importConnectionId.value) return
+  selectedProductIds.value = new Set()
+  importExpandedIds.value = new Set()
+  fetchUpstreamProducts(importConnectionId.value, importSearch.value)
+}, 300)
 
 const fetchUpstreamCategories = async (connectionId: string) => {
   if (!connectionId) { upstreamCategories.value = []; upstreamCategoriesSupported.value = false; return }
@@ -609,6 +665,7 @@ const handleImportCategory = async (catId: number) => {
     notifyError(t('productMappings.import.uncategorizedNeedsLocalCategory'))
     return
   }
+  if (!await ensureImportExchangeRate()) return
   categoryImporting.value = true
   try {
     const res = await adminAPI.batchImportByCategory({
@@ -636,6 +693,7 @@ const handleImportCategory = async (catId: number) => {
 }
 
 watch(importConnectionId, (value) => {
+  importSearch.value = ''
   selectedProductIds.value = new Set()
   importExpandedIds.value = new Set()
   expandedCategoryIds.value = new Set()
@@ -653,15 +711,15 @@ const BATCH_SIZE = 3
 const handleBatchImport = async () => {
   const ids = Array.from(selectedProductIds.value)
   if (ids.length === 0) return
-  // 自动创建分类开关只在分类视图显示；平铺视图下即使状态残留也不能生效
-  const inCategoryView = importViewMode.value === 'category' && upstreamCategoriesSupported.value
-  const autoCreate = inCategoryView && autoCreateCategory.value
+  // 列表视图也可按上游商品分类自动创建本地分类。
+  const autoCreate = upstreamCategoriesSupported.value && autoCreateCategory.value
   const categoryId = !autoCreate && importCategoryId.value !== '__none__' ? Number(importCategoryId.value) : 0
   // 无分类商品无法上架（product_category_invalid），所以两种视图都必须有分类
   if (!autoCreate && categoryId === 0) {
-    notifyError(t(inCategoryView ? 'productMappings.import.selectCategoryFirst' : 'productMappings.import.selectCategoryRequired'))
+    notifyError(t(upstreamCategoriesSupported.value ? 'productMappings.import.selectCategoryFirst' : 'productMappings.import.selectCategoryRequired'))
     return
   }
+  if (!await ensureImportExchangeRate()) return
   importing.value = true
   importProgress.value = { done: 0, total: ids.length, success: 0 }
   const allResults: { upstream_product_id: number; success: boolean; error?: string }[] = []
@@ -954,7 +1012,7 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
                             ? 'text-emerald-700 bg-emerald-50'
                             : 'text-red-600 bg-red-50'"
                         >
-                          {{ (skuMappingByLocalId[sku.id]?.upstream_stock ?? 0) !== 0 ? ((skuMappingByLocalId[sku.id]?.upstream_stock ?? 0) < 0 ? t('productMappings.import.unlimited') : t('productMappings.import.inStock')) : t('productMappings.import.outOfStock') }}
+                          {{ formatUpstreamStock(skuMappingByLocalId[sku.id]?.upstream_stock) }}
                         </span>
                       </template>
                       <span v-else class="text-muted-foreground">-</span>
@@ -1032,13 +1090,23 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
             </div>
           </div>
 
+          <div v-if="importConnectionId" class="relative">
+            <Input
+              v-model="importSearch"
+              type="search"
+              :placeholder="t('productMappings.import.searchPlaceholder')"
+              @update:modelValue="debouncedImportSearch"
+            />
+            <span v-if="isImportSearching" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{{ upstreamTotal }}</span>
+          </div>
+
           <!-- Category options: auto-create + local category selector -->
           <div v-if="importConnectionId" class="flex flex-col gap-4 lg:flex-row lg:items-end">
-            <div v-if="importViewMode === 'category' && upstreamCategoriesSupported" class="flex items-center gap-2">
+            <div v-if="upstreamCategoriesSupported" class="flex items-center gap-2">
               <Switch id="auto-create-cat" v-model="autoCreateCategory" />
               <Label for="auto-create-cat" class="text-xs font-medium text-muted-foreground cursor-pointer">{{ t('productMappings.import.autoCreateCategory') }}</Label>
             </div>
-            <div v-if="!autoCreateCategory || importViewMode === 'flat'" class="min-w-[200px] flex-1">
+            <div v-if="!autoCreateCategory || !upstreamCategoriesSupported" class="min-w-[200px] flex-1">
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('productMappings.import.category') }}</label>
               <Select v-model="importCategoryId">
                 <SelectTrigger class="h-9 w-full"><SelectValue :placeholder="t('productMappings.import.categoryPlaceholder')" /></SelectTrigger>
@@ -1059,7 +1127,7 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
           </div>
 
           <!-- ===== Category View Mode ===== -->
-          <div v-if="importViewMode === 'category' && upstreamCategoriesSupported" class="rounded-lg border border-border overflow-hidden">
+          <div v-if="importViewMode === 'category' && upstreamCategoriesSupported && !isImportSearching" class="rounded-lg border border-border overflow-hidden">
             <div v-if="!importConnectionId" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.selectConnectionFirst') }}</div>
             <div v-else-if="loadingUpstream || loadingUpstreamCategories" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.upstreamProductLoading') }}</div>
             <div v-else-if="categoryDisplayList.length === 0" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.noUpstreamProducts') }}</div>
@@ -1141,7 +1209,7 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
           </div>
 
           <!-- ===== Flat List View Mode ===== -->
-          <div v-if="importViewMode === 'flat' || !upstreamCategoriesSupported" class="rounded-lg border border-border overflow-hidden">
+          <div v-if="importViewMode === 'flat' || !upstreamCategoriesSupported || isImportSearching" class="rounded-lg border border-border overflow-hidden">
             <div v-if="!importConnectionId" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.selectConnectionFirst') }}</div>
             <div v-else-if="loadingUpstream" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.upstreamProductLoading') }}</div>
             <div v-else-if="upstreamProducts.length === 0" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.noUpstreamProducts') }}</div>
@@ -1194,7 +1262,7 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
                           <div class="py-1.5 text-right font-mono text-foreground">{{ sku.price_amount }}<span v-if="product.currency" class="text-muted-foreground ml-0.5">{{ product.currency }}</span></div>
                           <div class="py-1.5 text-center">
                             <span class="inline-flex rounded-full px-1.5 py-0.5 text-[10px]" :class="isSkuAvailable(sku.stock_status) ? 'text-emerald-700 bg-emerald-50' : 'text-red-600 bg-red-50'">
-                              {{ isSkuAvailable(sku.stock_status) ? t('productMappings.import.inStock') : t('productMappings.import.outOfStock') }}
+                              {{ formatUpstreamStock(sku.stock_quantity) }}
                             </span>
                           </div>
                           <div class="py-1.5 text-center"><span class="inline-block h-2 w-2 rounded-full" :class="sku.is_active ? 'bg-emerald-500' : 'bg-gray-300'" /></div>

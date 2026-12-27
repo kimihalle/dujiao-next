@@ -437,6 +437,8 @@ const (
 // 对接协议类型常量
 const (
 	ConnectionProtocolDujiaoNext = "dujiao-next"
+	ConnectionProtocolFastAccs   = "fast-accs"
+	ConnectionProtocolOOEEX      = "ooeex"
 )
 
 // API 凭证状态常量
@@ -540,6 +542,8 @@ const (
 	StorefrontTemplateClassic = "classic"
 	StorefrontTemplateVault   = "vault"
 	StorefrontTemplateAtelier = "atelier"
+	StorefrontTemplateNeon    = "neon"
+	StorefrontTemplateUnicorn = "unicorn"
 	StorefrontTemplateDefault = StorefrontTemplateClassic
 )
 

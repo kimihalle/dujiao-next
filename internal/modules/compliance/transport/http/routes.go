@@ -2,8 +2,6 @@ package compliancehttp
 
 import "github.com/gin-gonic/gin"
 
-// RegisterAdminRoutes 注册后台合规声明路由。
-func RegisterAdminRoutes(admin gin.IRoutes, handler *AdminHandler) {
-	admin.GET("/compliance/status", handler.GetComplianceStatus)
-	admin.POST("/compliance/acknowledge", handler.AcknowledgeCompliance)
-}
+// RegisterAdminRoutes is retained for module compatibility but intentionally registers no routes.
+// The application no longer exposes compliance acknowledgement endpoints.
+func RegisterAdminRoutes(_ *gin.RouterGroup, _ *AdminHandler) {}

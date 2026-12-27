@@ -436,6 +436,12 @@ const navGroups = computed<NavGroup[]>(() => {
           permission: 'GET:/admin/site-connections',
         },
         {
+          label: t('admin.navItems.fastAccs'),
+          to: '/fast-accs',
+          icon: WalletCards,
+          permission: 'GET:/admin/site-connections',
+        },
+        {
           label: t('admin.navItems.productMappings'),
           to: '/product-mappings',
           icon: Boxes,
